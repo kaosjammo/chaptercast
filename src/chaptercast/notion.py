@@ -138,7 +138,12 @@ class NotionPage:
         if response.status == 401:
             raise ImportFailure("notion_invalid_token", "Update the Notion connection on your ChapterCast computer, then try again.", 503)
         if response.status in (403, 404):
-            raise ImportFailure("notion_page_access", "Check the page link and add your ChapterCast connection to the page in Notion.", 404)
+            raise ImportFailure(
+                "notion_page_access",
+                "Check the link. In Notion, choose ••• → More → Add connections. "
+                "Select your ChapterCast connection and try again.",
+                404,
+            )
         if response.status != 200:
             raise response_error()
         raw = bytearray()

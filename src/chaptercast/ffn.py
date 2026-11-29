@@ -1,13 +1,12 @@
 """Single-chapter FFN fetch: allowlist, public DNS, pinned TLS and hard limits."""
 
-import http.client
 import re
-import time
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
 
-from chaptercast.http_transport import PinnedHTTPSConnection, interrupt_at, resolve_public as resolve_address
+from chaptercast.chapter_html import fetch_html
+from chaptercast.http_transport import PinnedHTTPSConnection, resolve_public as resolve_address
 from chaptercast.imports import Chapter, ImportFailure, MAX_HTML_BYTES, html_paragraphs
 
 HOSTS = {"fanfiction.net", "www.fanfiction.net", "m.fanfiction.net"}
@@ -54,65 +53,7 @@ def parse_chapter(html: str, exclude_notes: bool = False) -> Chapter:
 
 
 def fetch_chapter(url: str, exclude_notes: bool = False) -> tuple[Chapter, str]:
-    url = validate_url(url)
-    deadline = time.monotonic() + FETCH_SECONDS
-    for hop in range(MAX_REDIRECTS + 1):
-        parts = urlsplit(url)
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise ImportFailure("ffn_unavailable", "FFN request timed out. Paste/upload instead.", 502)
-        family, address = resolve_public(parts.hostname, min(3, remaining))
-        conn = PinnedHTTPSConnection(parts.hostname, family, address, min(10, max(.01, deadline - time.monotonic())))
-
-        try:
-            with interrupt_at(conn, deadline):
-                conn.request("GET", parts.path, headers={"User-Agent": "ChapterCast/0.1 (single chapter import)", "Accept": "text/html", "Accept-Encoding": "identity"})
-                response = conn.getresponse()
-                if response.status in {403, 429, 503}:
-                    raise ImportFailure("ffn_blocked", f"FanFiction.net returned HTTP {response.status}. {BLOCKED}", 502)
-                if response.status in {301, 302, 303, 307, 308}:
-                    location = response.getheader("Location")
-                    if not location or hop == MAX_REDIRECTS:
-                        raise ImportFailure("unsafe_redirect", "FFN redirect is missing or exceeds the redirect limit.")
-                    url = validate_url(urljoin(url, location))
-                    continue
-                if response.status != 200:
-                    raise ImportFailure("ffn_unavailable", "FFN chapter could not be retrieved. Paste/upload instead.", 502)
-                if response.getheader("Content-Type", "").split(";")[0].strip().lower() != "text/html":
-                    raise ImportFailure("invalid_response", "FFN returned an unsupported content type.", 502)
-                if response.getheader("Content-Encoding", "identity").lower() != "identity":
-                    raise ImportFailure("invalid_response", "FFN returned an unsupported compressed response.", 502)
-                declared = response.getheader("Content-Length")
-                if declared is not None:
-                    try:
-                        length = int(declared)
-                    except ValueError as exc:
-                        raise ImportFailure("invalid_response", "FFN returned an invalid response length.", 502) from exc
-                    if length < 0 or length > MAX_HTML_BYTES:
-                        raise ImportFailure("too_large", "FFN response exceeds the 2 MiB limit.", 413)
-                data = bytearray()
-                while True:
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        raise ImportFailure("ffn_unavailable", "FFN request timed out. Paste/upload instead.", 502)
-                    live_socket = getattr(conn, "_live_socket", None) or conn.sock
-                    if live_socket:
-                        live_socket.settimeout(min(10, remaining))
-                    chunk = response.read1(min(65536, MAX_HTML_BYTES + 1 - len(data)))
-                    if not chunk:
-                        break
-                    data.extend(chunk)
-                    if len(data) > MAX_HTML_BYTES:
-                        raise ImportFailure("too_large", "FFN response exceeds the 2 MiB limit.", 413)
-                if declared is not None and len(data) != length:
-                    raise ImportFailure("invalid_response", "FFN returned an incomplete page.", 502)
-                try:
-                    html = data.decode("utf-8-sig")
-                except UnicodeDecodeError as exc:
-                    raise ImportFailure("invalid_response", "FFN returned invalid UTF-8 HTML.", 502) from exc
-                return parse_chapter(html, exclude_notes), url
-        except (OSError, http.client.HTTPException) as exc:
-            raise ImportFailure("ffn_unavailable", "FFN request failed or timed out. Paste/upload instead.", 502) from exc
-        finally:
-            conn.close()
-    raise ImportFailure("unsafe_redirect", "FFN redirect limit exceeded.")
+    html, final_url = fetch_html(url, validate_url, resolve_public, PinnedHTTPSConnection,
+                                 provider="ffn", label="FanFiction.net", blocked=BLOCKED,
+                                 max_bytes=MAX_HTML_BYTES, timeout=FETCH_SECONDS, max_redirects=MAX_REDIRECTS)
+    return parse_chapter(html, exclude_notes), final_url

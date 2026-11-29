@@ -11,6 +11,7 @@ from pathlib import Path
 import selectors
 import shutil
 import subprocess
+import sys
 import time
 import wave
 
@@ -58,13 +59,15 @@ def render_blocks(text, blocks, destination, check, *, max_bytes):
         raise
 
 
-def _engine(connection, model_dir, threads):
+def _engine(connection, model_dir, threads, dependencies=None):
     """Spawn entry point: no internet, bounded CPU threads, one active request."""
     try:
         os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1',
                           HF_HOME=str(model_dir / 'hub'), CUDA_VISIBLE_DEVICES='',
                           OMP_NUM_THREADS=str(threads), MKL_NUM_THREADS=str(threads),
                           TOKENIZERS_PARALLELISM='false')
+        if dependencies is not None:
+            sys.path.insert(0, str(dependencies))
         import torch
         torch.set_num_threads(threads)
         torch.set_num_interop_threads(1)
@@ -105,10 +108,13 @@ def _engine(connection, model_dir, threads):
 
 
 class KokoroBackend:
-    def __init__(self, model_dir: Path, *, threads: int = 4, operation_seconds: float = 120):
+    engine = None
+
+    def __init__(self, model_dir: Path, *, threads: int = 4, operation_seconds: float = 120, dependencies: Path | None = None):
         if type(threads) is not int or not 1 <= threads <= 4:
             raise ValueError('inference threads must be between 1 and 4')
         self.model_dir = Path(model_dir).resolve()
+        self.dependencies = dependencies
         self.threads, self.operation_seconds = threads, operation_seconds
         self._process = self._connection = None
         self.last_render = None
@@ -133,20 +139,23 @@ class KokoroBackend:
             if self._process is None:
                 context = multiprocessing.get_context('spawn')
                 self._connection, child = context.Pipe()
-                self._process = context.Process(target=_engine, args=(child, self.model_dir, self.threads), daemon=True)
+                args = (child, self.model_dir, self.threads)
+                if self.dependencies is not None:
+                    args += (self.dependencies,)
+                self._process = context.Process(target=self.engine or _engine, args=args, daemon=True)
                 self._process.start()
                 child.close()
             self._connection.send((text, settings, destination, max_bytes))
             while not self._connection.poll(0.05):
                 check()
                 if not self._process.is_alive():
-                    raise RuntimeError('Kokoro process exited')
+                    raise RuntimeError('Narration process exited')
                 if time.monotonic() - started > self.operation_seconds:
-                    raise TimeoutError('Kokoro operation deadline')
+                    raise TimeoutError('Narration operation deadline')
             report = self._connection.recv()
             check()
             if not report['ok']:
-                raise RuntimeError('Kokoro rendering failed')
+                raise RuntimeError('Narration rendering failed')
             self.last_render = {**report, 'generation_seconds': time.monotonic() - started}
         except BaseException:
             self.close()

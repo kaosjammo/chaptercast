@@ -287,7 +287,7 @@ def test_cancellation_during_encoding_retains_reservation_until_worker_stops(sto
     try:
         assert entered.wait(5)
         bounded.cancel(job["id"])
-        with pytest.raises(JobFailure, match="active job"):
+        with pytest.raises(JobFailure, match="The narration queue is full"):
             bounded.enqueue(identifier, GenerationSettings(speed=1.1))
     finally:
         release.set()

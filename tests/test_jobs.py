@@ -77,21 +77,21 @@ def test_content_voice_and_settings_keys_and_concurrent_deduplication(store):
 
 def test_input_pending_history_and_storage_quotas(store):
     identifier = chapter(store)
-    with pytest.raises(JobFailure, match="text limit"):
+    with pytest.raises(JobFailure, match="5-character narration limit"):
         JobStore(store.root, Limits(max_characters=5)).enqueue(identifier)
-    with pytest.raises(JobFailure, match="storage quota"):
+    with pytest.raises(JobFailure, match="There isn’t enough space for new narration"):
         JobStore(store.root, Limits(storage_bytes=1)).enqueue(identifier)
     long_identifier = chapter(store, "Original bounded chunk fixture. " * 50)
-    with pytest.raises(JobFailure, match="chunk limit"):
+    with pytest.raises(JobFailure, match="too many narration sections"):
         JobStore(store.root, Limits(max_chunks=1)).enqueue(long_identifier)
     bounded = JobStore(store.root, Limits(max_active=1, max_jobs=2))
     job = bounded.enqueue(identifier)
-    with pytest.raises(JobFailure, match="active job"):
+    with pytest.raises(JobFailure, match="Your request wasn’t queued.*Wait for a narration to finish"):
         bounded.enqueue(identifier, GenerationSettings(speed=1.1))
     bounded.cancel(job["id"])
     second = bounded.enqueue(identifier, GenerationSettings(speed=1.1))
     bounded.cancel(second["id"])
-    with pytest.raises(JobFailure, match="job history"):
+    with pytest.raises(JobFailure, match="Narration history is full.*remove a cancelled or failed attempt"):
         bounded.enqueue(identifier, GenerationSettings(speed=1.2))
 
 
@@ -106,9 +106,10 @@ def test_cancelled_jobs_are_terminal_and_private_paths_are_not_returned(store):
 
 def test_api_submission_survives_client_disconnect_and_server_restart(tmp_path):
     settings = Settings(data_dir=tmp_path)
+    narration = {"voice": "bm_george", "speed": 1.25, "formats": ["m4a"]}
     with TestClient(create_app(settings), base_url="http://127.0.0.1") as client:
         identifier = client.post("/api/import/text", json={"text": "Original durable API fixture."}).json()["id"]
-        response = client.post("/api/jobs", json={"chapter_id": identifier})
+        response = client.post("/api/jobs", json={"chapter_id": identifier, **narration})
         assert response.status_code == 202
         job = response.json()
         assert client.get("/api/jobs/worker").json()["backend_ready"] is False
@@ -118,7 +119,9 @@ def test_api_submission_survives_client_disconnect_and_server_restart(tmp_path):
             assert client.post("/api/jobs", json={"chapter_id": identifier, **invalid}).status_code == 400
         assert client.post("/api/jobs", content=b"x" * 8193).status_code == 413
     with TestClient(create_app(settings), base_url="http://127.0.0.1") as client:
-        assert client.get(f'/api/jobs/{job["id"]}').json()["status"] == "queued"
+        restored = client.get(f'/api/jobs/{job["id"]}').json()
+        assert restored["status"] == "queued"
+        assert {key: restored[key] for key in narration} == narration
         assert client.post(f'/api/jobs/{job["id"]}/cancel').json()["status"] == "cancelled"
         assert client.get("/api/jobs/99999").status_code == 404
 

@@ -1,5 +1,6 @@
 """Original synthetic fixtures only; these tests do not establish live FFN access."""
 
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 import json
 import random
@@ -65,6 +66,103 @@ def test_paste_stored_privately_without_queue_or_raw_text_response(client, tmp_p
         assert db.execute("SELECT count(*) FROM jobs").fetchone()[0] == 0
     assert (tmp_path / path).read_text() == ORIGINAL_TEXT.replace("\r\n", "\n")
     assert client.get("/" + path).status_code == 404
+
+
+def test_import_for_narration_rejects_oversized_content_before_saving(client, tmp_path):
+    long_note = "A/N: " + "A note about an original fixture. " * 3200
+    draft = {"title": "Original tide journal", "text": long_note + "\n\n" + ORIGINAL_TEXT}
+    headers = {"X-ChapterCast-Import-For-Narration": "1"}
+    rejected = client.post("/api/import/text", json=draft, headers=headers)
+    assert rejected.status_code == 413
+    assert rejected.json()["code"] == "narration_too_large"
+    assert "100,000-character" in rejected.json()["message"]
+    excess = len(text_chapter(draft["text"]).text) - 100_000
+    assert rejected.json()["message"].startswith(f"Shorten this chapter by {excess:,} characters or split it into shorter parts.")
+    assert "after preparing the text" in rejected.json()["message"]
+    assert not list((tmp_path / "uploads").iterdir())
+
+    legacy = client.post("/api/import/text", json=draft)
+    assert legacy.status_code == 201
+    shortened = client.post("/api/import/text", json={**draft, "exclude_notes": True}, headers=headers)
+    assert shortened.status_code == 201
+    library = client.get("/api/library").json()
+    by_id = {chapter["id"]: chapter for chapter in library["chapters"]}
+    legacy_problem = by_id[legacy.json()["id"]]["narration_problem"]
+    assert "100,000-character" in legacy_problem
+    assert "Download the saved text, split it into shorter parts" in legacy_problem
+    assert "narration_problem" not in by_id[shortened.json()["id"]]
+    receipt = by_id[legacy.json()["id"]]
+    response = client.get(receipt["saved_text_url"])
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["content-disposition"] == f'attachment; filename="chapter-{receipt["id"]}.txt"'
+    assert response.content == text_chapter(draft["text"]).text.encode("utf-8")
+
+
+def test_concurrent_chapter_retries_return_one_saved_chapter(client, tmp_path):
+    draft = {"text": ORIGINAL_TEXT, "title": "Same submission"}
+    headers = {"Idempotency-Key": "a" * 32}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        responses = list(pool.map(
+            lambda _: client.post("/api/import/text", json=draft, headers=headers), range(4),
+        ))
+    assert all(response.status_code == 201 for response in responses)
+    original = responses[0].json()
+    assert all(response.json() == original for response in responses)
+    assert len(list((tmp_path / "uploads").glob("*.txt"))) == 1
+    conflict = client.post("/api/import/text", json={**draft, "title": "Different draft"}, headers=headers)
+    assert conflict.status_code == 409
+    assert conflict.json()["code"] == "import_request_changed"
+    replay = client.post("/api/import/text", json=draft, headers=headers)
+    assert replay.json() == original
+    distinct = client.post("/api/import/text", json=draft, headers={"Idempotency-Key": "b" * 32})
+    assert distinct.status_code == 201 and distinct.json()["id"] != original["id"]
+
+
+def test_url_retry_replays_before_fetching_again(client, monkeypatch):
+    url = "https://www.fanfiction.net/s/1/1/Original"
+    headers = {"Idempotency-Key": "c" * 32}
+    monkeypatch.setattr(ffn, "fetch_chapter", lambda link, exclude: (text_chapter(ORIGINAL_TEXT, exclude), link))
+    original = client.post("/api/import/url", json={"url": url}, headers=headers)
+    assert original.status_code == 201
+    monkeypatch.setattr(ffn, "fetch_chapter", lambda *args: pytest.fail("a saved receipt should avoid a second fetch"))
+    replay = client.post("/api/import/url", json={"url": url}, headers=headers)
+    assert replay.status_code == 201 and replay.json() == original.json()
+
+
+def test_epub_retries_keep_the_same_upload_and_saved_chapter(client, tmp_path):
+    book = epub_bytes()
+    headers = {"Idempotency-Key": "d" * 32}
+    upload = client.post("/api/import/upload?filename=original.epub", content=book, headers=headers)
+    replay = client.post("/api/import/upload?filename=original.epub", content=book, headers=headers)
+    assert upload.status_code == replay.status_code == 200
+    assert upload.json() == replay.json()
+    assert len(list((tmp_path / "uploads").glob("*.epub"))) == 1
+    payload = {"upload_id": upload.json()["upload_id"], "chapter_id": "two"}
+    selection_key = {"Idempotency-Key": "e" * 32}
+    chapter = client.post("/api/import/epub", json=payload, headers=selection_key)
+    repeated_chapter = client.post("/api/import/epub", json=payload, headers=selection_key)
+    assert chapter.status_code == repeated_chapter.status_code == 201
+    assert chapter.json() == repeated_chapter.json()
+    assert len(list((tmp_path / "uploads").glob("*.txt"))) == 1
+    with connect(tmp_path / "metadata.sqlite3") as db:
+        assert db.execute("SELECT source_filename FROM chapters").fetchall() == [("original.epub",)]
+
+
+def test_import_receipts_only_return_confirmed_chapter_metadata(client):
+    key = "a" * 32
+    upload_key = "b" * 32
+    original = client.post("/api/import/text", json={"text": ORIGINAL_TEXT, "title": "Saved chapter"},
+                           headers={"Idempotency-Key": key})
+    assert original.status_code == 201
+    upload = client.post("/api/import/upload?filename=original.epub", content=epub_bytes(),
+                         headers={"Idempotency-Key": upload_key})
+    assert upload.status_code == 200
+    response = client.post("/api/import/receipts", json={"keys": ["c" * 32, key, upload_key, key]})
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {"chapters": [{"key": key, "id": original.json()["id"], "title": "Saved chapter"}]}
+    assert client.post("/api/import/receipts", json={"keys": ["not a receipt"]}).status_code == 400
 
 
 def test_txt_and_rejections(client):

@@ -34,7 +34,7 @@ The repository is public. Chapter text, uploaded books, narration outputs, model
 
 ## Important limitations
 
-FanFiction.net may block automated requests. Blocked pages must fail explicitly, never be narrated. Paste/upload remains available; successful tests with local HTML fixtures do not establish successful live website import.
+AO3 and FanFiction.net may block automated requests. If a provider blocks an import, paste the chapter text or upload a file instead.
 
 A native Android client, whole-story crawling, character-specific voices and paid cloud narration are outside the first version. Browser media and offline behaviour must be tested and reported honestly; a manifest or mobile viewport alone does not prove physical-phone screen-off playback.
 
@@ -42,7 +42,7 @@ A native Android client, whole-story crawling, character-specific voices and pai
 
 The foundation provides a health route, a static mobile shell and SQLite metadata
 tables for chapters, jobs, chunk checkpoints and audio outputs. Text, TXT, PDF, EPUB
-chapter selection and bounded FanFiction.net chapter import are implemented. A
+chapter selection and bounded AO3 and FanFiction.net chapter imports are implemented. A
 durable server-owned queue is implemented behind a synthesis/encoding adapter.
 Local CPU Kokoro narration and FFmpeg export are available after explicit model
 setup (issue #4). Without setup, jobs remain queued. The persistent library and responsive chapter player are implemented (issue #5).
@@ -116,10 +116,12 @@ entitled to process; this application does not redistribute imported works.
 
 In Notion, use **Share → Copy link** on a page that has access to your
 ChapterCast connection. Use the workspace link with the page ID. Paste it
-into **Listen** and tap **Create audio**.
-Stay on that screen for progress and **Play**, or return later and find it in
-your library. Play and pause, skip 15 seconds or drag the timeline. Playback
-options include speed, format and an M4A download for offline listening.
+into **Listen** and tap **Create audio**. Choose **Voice** beside the link
+field to change narration voice or speed, or hear a sample.
+Stay on that screen for progress and **Play**, or return later and find the
+chapter in your library. Play and pause, skip 15 seconds or drag the timeline.
+Use **Playback options** to change speed or streaming format. Choose
+**Download** in the library or player to save an M4A for offline listening.
 
 The desktop needs a [one-time read-only Notion connection](docs/DEPLOYMENT.md#connect-notion).
 ChapterCast reads the page’s prose, headings, lists, quotes, callouts, toggles and
@@ -132,10 +134,17 @@ existing audio if available.
 ### Other import sources
 
 Use the **Import** tab in the browser shell. Paste text, upload a PDF, UTF-8 TXT
-or EPUB file or enter a supported FanFiction.net URL. EPUB upload first lists
+or EPUB file or enter a public AO3 or FanFiction.net link. EPUB upload first lists
 chapters in spine reading order; select one and press **Import selected chapter**.
 Only that chapter is saved. Imported metadata appears in the persistent, paginated **Library**, including
 after reload or server restart.
+For pasted text, **Save draft** keeps a copy of the title, text and notes setting
+in this browser. Save again after editing to update that copy. When another tab
+saves a draft, **Load latest draft** appears in a blank or unchanged editor.
+When both tabs have changes, review the saved version in a new tab or explicitly
+replace it. Importing or discarding clears the version this tab saved or loaded without
+removing a newer copy from another tab. File selections and chapter links stay
+in the editor until the tab closes or reloads.
 For these other sources, **Generate audio** submits an imported chapter using
 the voice and speed selected under **Voice & narration settings**.
 
@@ -162,12 +171,13 @@ Limits are fixed to keep import bounded:
 | Extracted PDF text | 1 MiB UTF-8, 12 seconds to extract |
 | EPUB archive | 512 members, 32 MiB total expanded, 10 MiB per member, 200:1 ratio |
 | EPUB metadata or individual XHTML chapter | 2 MiB |
-| FFN response | 2 MiB HTML, 20 seconds total, 3 redirects |
+| AO3 or FanFiction.net response | 2 MiB HTML, 20 seconds total, 3 redirects |
 
 PDF import uses the local Poppler `pdftotext` and `pdfimages` executables.
 Install Poppler on the ChapterCast host (`poppler-utils` on Debian or Ubuntu).
 ChapterCast saves only selectable text in page order. If a page contains images
-but has no selectable text, run OCR first. Blank pages are skipped.
+but has no selectable text, use text recognition (OCR) first. Blank pages are
+skipped.
 
 EPUB supports unencrypted ZIP stored/deflated members and local XHTML spine
 chapters (EPUB 2/3). Duplicate/unsafe member paths, symlinks, encryption, bad CRCs,
@@ -181,16 +191,24 @@ Story and chapter numbers must be positive; slugs use letters, digits, hyphens o
 underscores. Queries, credentials, fragments, other hosts and other URL types are
 rejected. Each redirect passes the same validation and fresh public-only DNS
 checks. The TLS connection pins the checked numeric address while validating the
-FFN hostname, avoiding a second DNS lookup or environment proxies. Mixed public
+provider hostname, avoiding a second DNS lookup or environment proxies. Mixed public
 and non-public answers, private/reserved addresses and IPv6 transition addresses
 are rejected. DNS waits are capped at 3 seconds, with at most two outstanding
 resolver calls; socket operations and an overall deadline bound the network fetch.
 
-HTTP 403/429/503, challenge pages and pages without a single story container
-return `ffn_blocked` with paste/upload fallback. Other network/content failures
-also fail explicitly. Synthetic fixture extraction tests establish parser and
-transport behaviour, **not live FFN availability**. A blocked live request does
-not make paste, PDF, TXT or EPUB import unavailable.
+AO3 accepts public HTTPS links on `archiveofourown.org` or
+`www.archiveofourown.org` for `/works/<work>`,
+`/works/<work>/chapters/<chapter>`, or `/chapters/<chapter>`. A work link
+imports its first chapter. For another chapter, open it on AO3 and copy that
+chapter's link. ChapterCast extracts the chapter text and any displayed author
+notes. Selecting **Skip author notes** excludes them. Summaries, tags and
+comments are excluded. For a work with an adult-content warning, confirm on AO3
+first and copy the resulting link containing `view_adult=true`. ChapterCast
+imports public pages without signing in or sending cookies.
+
+Blocked or unavailable pages produce an explicit error. You can paste the
+chapter text or upload a file instead. The fixture tests verify parsing and
+transport behaviour. Live provider availability can vary.
 
 Import routes:
 
@@ -297,6 +315,26 @@ Otherwise jobs remain queued and the preview route returns `backend_unavailable`
 
 ## Local narration and export (issue #4)
 
+On the computer running ChapterCast, open **Activity → Set up narration**.
+ChapterCast shows the CPU, memory and available disk space, plus supported GPU
+information, and recommends a model. Choose **Install Kokoro** or **Install
+Piper**. ChapterCast downloads verified assets, installs any missing Python
+dependencies in its private model directory, and generates a test sample before
+enabling narration. The server keeps running while setup completes. To install a
+second model or change the default, open **Default voice → Manage models**.
+
+- **Kokoro** offers four UK English voices and is recommended with at least
+  8 GiB of RAM and four logical CPUs. Its model files take about 315 MiB.
+- **Piper** offers one Northern English voice and needs less memory and storage.
+  Its model files take about 61 MiB. [Piper model card](https://huggingface.co/rhasspy/piper-voices/blob/5512791644e2148e4be301d4c7fc2a4bf51a5057/en/en_GB/northern_english_male/medium/MODEL_CARD)
+
+Both models run on the CPU and use FFmpeg and ffprobe for local audio export.
+If FFmpeg is missing, setup explains the prerequisite. Installing models is
+available from the server’s localhost address. Playback works on approved
+clients as before.
+
+### Manual Kokoro setup
+
 Install in the existing project `.venv`, with Python 3.11 or 3.12:
 
 ```sh
@@ -381,32 +419,45 @@ physical-phone behaviour, controller acceptance, issue closure or deployment.
 
 ## Library and chapter player (issue #5)
 
-The library lists privately stored imports, their latest generation status and an
-**Open player** button for the newest completed audio. If a newer job fails or is
-still running, **Open previous audio** keeps the previous completed result
-available. Identical imports retain links to a reused job across reloads. A voice
-preview stays separate from imported chapters. **Refresh library** retries a
-failed connection; automatic polling also reconnects. Failed, cancelled and
-unavailable narration states remain visible without discarding imports.
+The library lists imported chapters and their latest narration status. Choose
+**Play** or **Resume** for the latest available audio, or **Download** to save
+a copy. On narrow and short screens, use the header’s **Library** link to jump
+to your chapters. With chapters in the library, **Create from Notion** opens the
+composer and preserves your draft if you close it again.
+Use **Search** to find a chapter title. The search field stays visible when the
+library spans multiple pages, and playback continues while you search.
+The voice control beside **Generate audio** lets you check or change the voice
+and speed for your next recording. Your selection is remembered in this
+browser. Chapters with identical titles show their import time and chapter
+number, plus their source when available.
+If a newer job fails or is still running, the previous completed audio
+remains available. **More** opens the chapter’s generation history and lets
+you create another version. **Refresh** retries a failed connection. Identical
+imports retain links to a reused job across reloads.
 
-The queue shows synthesis chunk counts and progress, plus **Cancel generation**.
+**Activity** shows narration progress and offers **Cancel narration** for jobs
+that are still running or queued.
 Completion includes encoding and validation; 100% synthesis alone does not make
 an output playable. Submitted work continues on the server when the browser
 closes. Voice and **Narration speed** apply to new jobs. **Playback speed** changes
 only the current player's rate, from 0.5× to 2×, without regenerating audio.
 
-The player provides native audio controls, an accessible position slider,
-15-second back/forward buttons, format selection and complete-file download
-links. It prefers Opus where the browser reports support; select M4A if needed.
+The player provides a position slider, 15-second back and forward controls,
+format selection and complete-file downloads. On short screens, a compact
+control lets you pause, resume or jump to the full player while you work.
+The player prefers Opus where the
+browser reports support. Select M4A if needed.
 Loading, buffering and media errors are explicit. Download filenames use a short
-ASCII title slug and chapter identifier, with path/header characters removed.
+ASCII title slug, chapter and recording numbers and narration voice, with
+path and header characters removed.
 Imported titles are inserted as text, never HTML. Controls wrap at narrow widths,
 have visible keyboard focus and at least 44-pixel touch targets.
 
 Position, rate, format and the last selected chapter are saved in **this browser's
 local storage**, independently for each chapter/content/generation setting.
-Reload restores the position once real media metadata is available, without
-autoplay. Changing chapter settings starts a distinct saved position; switching
+Reload restores the last open player and position without autoplay. Closing
+the player keeps the position available via **Resume** in the library. Changing
+chapter settings starts a distinct saved position; switching
 between chapters preserves each one. Finishing resets the saved position to the
 beginning. Clearing browser storage, using another browser/origin, or storage
 being unavailable removes that persistence. Storage failures show a message;
@@ -420,8 +471,10 @@ playback or physical-phone compatibility.
 
 `GET /api/library?offset=0&limit=20` returns a page of chapter metadata and linked
 job status/output URLs, plus the bounded job history and worker readiness. Limit
-is 1–100; offset must be nonnegative. Text, source URLs and filesystem paths are
-not exposed. Schema migration backfills existing chapter/job links. Metadata and
+is 1–100; offset must be nonnegative. Library listings omit chapter text, source
+URLs and filesystem paths. When titles match, listings can include the upload
+basename. An explicit **Show opening lines** action retrieves up to 180 characters
+of chapter text to help identify the copy. Schema migration backfills existing chapter/job links. Metadata and
 media responses use `Cache-Control: no-store`. Completed media routes use HTTP
 byte ranges for seeking and check file integrity before serving.
 
