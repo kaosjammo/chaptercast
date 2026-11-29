@@ -213,8 +213,11 @@ transport behaviour. Live provider availability can vary.
 Import routes:
 
 - `POST /api/import/text`: JSON `text`, optional `title`, `exclude_notes`.
-- `POST /api/import/upload?filename=original.txt`: raw UTF-8 file bytes; optional
-  `title` and `exclude_notes=true` query parameters. Use `.pdf` for raw PDF bytes
+- `POST /api/import/upload`: browser uploads send one line of JSON metadata
+  (`filename`, optional `title` and `exclude_notes`) followed by the file bytes,
+  with content type `application/vnd.chaptercast.upload`.
+  Existing clients can still send raw bytes to `/api/import/upload?filename=original.txt`
+  with optional `title` and `exclude_notes=true` query parameters. Use `.pdf` for raw PDF bytes
   or `.epub` for raw EPUB bytes. For EPUB,
   the response contains an upload identifier and chapter choices.
 - `POST /api/import/epub`: JSON `upload_id`, `chapter_id`, optional `title`,

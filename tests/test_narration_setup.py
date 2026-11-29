@@ -137,6 +137,15 @@ def test_setup_is_local_only_and_rejects_unrecognised_models(tmp_path, setup_fix
         assert client.post("/api/narration/setup", json={"model": "kokoro"}).status_code == 403
 
 
+def test_setup_accepts_configured_loopback_address(tmp_path, setup_fixture):
+    app = create_app(Settings(host="127.0.0.2", data_dir=tmp_path))
+    with TestClient(app, base_url="http://127.0.0.2", client=("127.0.0.1", 45001)) as client:
+        assert client.get("/api/narration/setup").json()["can_install"] is True
+        assert client.post("/api/narration/setup", json={"model": "unknown"}).status_code == 400
+        assert client.post("/api/narration/setup", json={"model": "unknown"},
+                           headers={"Forwarded": "for=100.64.0.2"}).status_code == 403
+
+
 def test_piper_voice_has_an_independent_pipeline_and_preserves_old_settings():
     kokoro = GenerationSettings()
     piper = GenerationSettings(voice=PIPER_VOICE)

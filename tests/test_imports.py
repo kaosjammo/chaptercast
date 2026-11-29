@@ -149,6 +149,34 @@ def test_epub_retries_keep_the_same_upload_and_saved_chapter(client, tmp_path):
         assert db.execute("SELECT source_filename FROM chapters").fetchall() == [("original.epub",)]
 
 
+def test_browser_upload_metadata_stays_in_body_and_replays_from_legacy_client(client, tmp_path):
+    filename = "Original café.txt"
+    title = "Private fixture title"
+    text = (ORIGINAL_TEXT + "\n\nA/N: A private author note.").encode()
+    metadata = json.dumps({"filename": filename, "title": title, "exclude_notes": True}, ensure_ascii=False)
+    headers = {"Content-Type": "application/vnd.chaptercast.upload", "Idempotency-Key": "a" * 32}
+    response = client.post("/api/import/upload", content=metadata.encode() + b"\n" + text, headers=headers)
+    assert response.status_code == 201
+    assert response.request.url.query == b""
+    assert response.json()["title"] == title
+    replay = client.post("/api/import/upload", content=text,
+                         params={"filename": filename, "title": title, "exclude_notes": "true"},
+                         headers={"Idempotency-Key": "a" * 32})
+    assert replay.json() == response.json()
+    with connect(tmp_path / "metadata.sqlite3") as db:
+        basename, stored = db.execute("SELECT source_filename, text_path FROM chapters").fetchone()
+    assert basename == filename
+    assert "author note" not in (tmp_path / stored).read_text()
+
+
+def test_browser_upload_still_checks_metadata_and_text_size(client):
+    headers = {"Content-Type": "application/vnd.chaptercast.upload"}
+    assert client.post("/api/import/upload", content=b"[]\ntext", headers=headers).status_code == 400
+    response = client.post("/api/import/upload", headers=headers,
+                           content=b'{"filename":"story.txt"}\n' + b"a" * (MAX_TEXT_BYTES + 1))
+    assert response.status_code == 413
+
+
 def test_import_receipts_only_return_confirmed_chapter_metadata(client):
     key = "a" * 32
     upload_key = "b" * 32

@@ -183,6 +183,34 @@ def test_chapter_removal_waits_for_jobs_and_preflights_all_bundles(store):
     assert (store.root / 'uploads/fixture.txt').exists()
 
 
+def test_chapter_removal_commits_before_file_cleanup_and_retries_interruption(store, monkeypatch):
+    identifier = chapter(store)
+    first = store.enqueue(identifier)
+    second = store.enqueue(identifier, GenerationSettings(speed=1.1))
+    paths = [*artifact_dirs(store, first['id']), *artifact_dirs(store, second['id'])]
+    for job in (first, second):
+        store.cancel(job['id'])
+    original = shutil.rmtree
+    def denied(path, *args, **kwargs):
+        if path == paths[-1]:
+            raise PermissionError('Temporary cleanup failure')
+        return original(path, *args, **kwargs)
+    monkeypatch.setattr(shutil, 'rmtree', denied)
+
+    result = store.remove_chapter(identifier)
+    assert result['cleanup_pending'] is True
+    assert sorted(result['removed_job_ids']) == [first['id'], second['id']]
+    library = store.library(0, 20)
+    assert library['chapters'] == library['jobs'] == []
+    assert paths[-1].exists()
+    with connect(store.database) as db:
+        assert db.execute('SELECT path FROM chapter_cleanup').fetchall() == [(f"audio/ready/{second['id']}",)]
+
+    monkeypatch.setattr(shutil, 'rmtree', original)
+    assert JobStore(store.root).reap_chapter_files()
+    assert all(not path.exists() for path in paths)
+
+
 def test_remove_imported_chapter_invalidates_receipt_and_keeps_stale_id_safe(tmp_path):
     headers = {'Idempotency-Key': 'a' * 32}
     draft = {'title': 'Original removal fixture', 'text': 'The bell rang across the water.'}

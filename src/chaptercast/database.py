@@ -5,7 +5,7 @@ from pathlib import Path
 import sqlite3
 from typing import Iterator
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 SCHEMA_V1 = """
 CREATE TABLE IF NOT EXISTS chapters (
     id INTEGER PRIMARY KEY,
@@ -139,6 +139,13 @@ INSERT OR IGNORE INTO chapter_sequence (singleton, last_id) VALUES (1, 0);
 UPDATE chapter_sequence SET last_id = max(last_id, coalesce((SELECT max(id) FROM chapters), 0));
 """
 
+MIGRATION_V8 = """
+CREATE TABLE IF NOT EXISTS chapter_cleanup (
+    path TEXT PRIMARY KEY,
+    is_directory INTEGER NOT NULL CHECK (is_directory IN (0, 1))
+);
+"""
+
 
 def insert_chapter(db: sqlite3.Connection, title: str, text_path: str,
                    source_url: str | None = None, source_filename: str | None = None) -> int:
@@ -187,6 +194,8 @@ def initialise(path: Path) -> None:
                 script += MIGRATION_V6
             if version < 7:
                 script += MIGRATION_V7
+            if version < 8:
+                script += MIGRATION_V8
             for statement in script.split(";"):
                 if statement.strip():
                     db.execute(statement)

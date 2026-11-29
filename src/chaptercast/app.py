@@ -1,6 +1,7 @@
 """Application factory with private runtime initialisation and static UI."""
 
 from contextlib import asynccontextmanager
+from ipaddress import ip_address
 from pathlib import Path
 from typing import Annotated
 
@@ -37,6 +38,7 @@ def create_app(settings: Settings | None = None, *, backend: Backend | None = No
             (settings.data_dir / name).mkdir(mode=0o700, exist_ok=True)
         initialise(settings.data_dir / "metadata.sqlite3")
         app.state.jobs = JobStore(settings.data_dir)
+        await run_in_threadpool(app.state.jobs.reap_chapter_files)
         narration = backend if backend is not None else await run_in_threadpool(
             available_backend, settings.data_dir / "models", settings.inference_threads)
         app.state.worker = Worker(app.state.jobs, narration)
@@ -103,9 +105,13 @@ def create_app(settings: Settings | None = None, *, backend: Backend | None = No
 
     def local_setup(request):
         # Requests through a published host may play audio, but cannot install software.
-        return (request.url.hostname in {"127.0.0.1", "localhost", "::1"}
-                and request.client is not None and request.client.host in {"127.0.0.1", "::1"}
-                and not request.headers.get("forwarded") and not request.headers.get("x-forwarded-for"))
+        if (request.url.hostname not in {settings.host, "127.0.0.1", "localhost", "::1"}
+                or request.client is None or request.headers.get("forwarded") or request.headers.get("x-forwarded-for")):
+            return False
+        try:
+            return ip_address(request.client.host).is_loopback
+        except ValueError:
+            return False
 
     @app.get("/api/narration/setup")
     def narration_setup_status(request: Request):

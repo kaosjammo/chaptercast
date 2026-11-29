@@ -21,6 +21,8 @@ from chaptercast.jobs import GenerationSettings, JobFailure, narration_chunks
 from chaptercast.pdf_import import pdf_chapter
 
 router = APIRouter(prefix="/api/import")
+UPLOAD_MEDIA_TYPE = "application/vnd.chaptercast.upload"
+UPLOAD_METADATA_BYTES = 8192
 
 
 async def body(request: Request, limit: int) -> bytes:
@@ -186,13 +188,36 @@ async def import_text(request: Request):
 
 @router.post("/upload")
 async def import_upload(request: Request):
-    filename = request.query_params.get("filename", "")
+    media_type = request.headers.get("content-type", "").partition(";")[0].lower()
+    if media_type == UPLOAD_MEDIA_TYPE:
+        # The browser prefixes the file with one line of JSON. Keep private
+        # filenames and chapter titles out of the HTTP access log.
+        raw = await body(request, MAX_UPLOAD_BYTES + UPLOAD_METADATA_BYTES + 1)
+        metadata, separator, data = raw.partition(b"\n")
+        try:
+            if not separator or len(metadata) > UPLOAD_METADATA_BYTES:
+                raise ValueError("Invalid upload metadata length")
+            fields = json.loads(metadata)
+            if not isinstance(fields, dict):
+                raise ValueError("Invalid upload metadata")
+        except (ValueError, UnicodeError, RecursionError) as exc:
+            raise ImportFailure("invalid_input", "Upload metadata must contain valid JSON.") from exc
+    else:
+        # Preserve compatibility with raw uploads from API clients.
+        fields = {"filename": request.query_params.get("filename", ""), "title": request.query_params.get("title"),
+                  "exclude_notes": request.query_params.get("exclude_notes", "false") == "true"}
+        data = None
+    filename = field(fields, "filename")
     basename = upload_basename(filename)
     extension = Path(basename).suffix.lower()
     if extension not in {".txt", ".epub", ".pdf"}:
         raise ImportFailure("unsupported_file", "Upload a PDF, UTF-8 TXT or EPUB file.")
-    data = await body(request, MAX_TEXT_BYTES if extension == ".txt" else MAX_UPLOAD_BYTES)
-    title, exclude = options({"title": request.query_params.get("title"), "exclude_notes": request.query_params.get("exclude_notes", "false") == "true"})
+    limit = MAX_TEXT_BYTES if extension == ".txt" else MAX_UPLOAD_BYTES
+    if data is None:
+        data = await body(request, limit)
+    elif len(data) > limit:
+        raise ImportFailure("too_large", "Input exceeds the import size limit.", 413)
+    title, exclude = options(fields)
     def prepare():
         if extension == ".txt":
             return text_chapter(decode_text(data), exclude), None

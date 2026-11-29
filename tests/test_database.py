@@ -15,7 +15,7 @@ def test_schema_is_idempotent_and_preserves_metadata(tmp_path):
             "SELECT name FROM sqlite_master WHERE type = 'table'"
         )}
         assert tables == {"chapters", "jobs", "audio_outputs", "job_chunks", "chapter_jobs", "generation_sequence",
-                          "import_receipts", "epub_upload_sources", "chapter_sequence"}
+                          "import_receipts", "epub_upload_sources", "chapter_sequence", "chapter_cleanup"}
         db.execute(
             "INSERT INTO chapters (title, text_path) VALUES (?, ?)",
             ("Original test fixture", "uploads/original.txt"),

@@ -4,6 +4,7 @@ from dataclasses import asdict, dataclass
 from functools import lru_cache
 import hashlib
 import json
+import logging
 import math
 import os
 from pathlib import Path
@@ -15,6 +16,8 @@ from uuid import uuid4
 from chaptercast.chunks import split_chunks
 from chaptercast.database import connect, insert_chapter
 from chaptercast.imports import Chapter, ImportFailure, MAX_TEXT_BYTES, text_chapter
+
+log = logging.getLogger(__name__)
 
 PIPELINE_VERSION = "kokoro-0.9.4:82m-f3ff3571791e39611d31c381e3a41a3af07b4987:misaki-0.9.4:spacy-sm-3.8.0:pcm16-24k:opus32-cbr:aac48-fragmented:v2"
 CHUNK_CHARACTERS = 1000
@@ -541,6 +544,9 @@ class JobStore:
                 shutil.rmtree(directory)
         for path in legacy_files:
             path.unlink(missing_ok=True)
+        self._delete_generation_rows(db, identifier)
+
+    def _delete_generation_rows(self, db, identifier):
         for table in ("audio_outputs", "job_chunks", "chapter_jobs"):
             db.execute(f"DELETE FROM {table} WHERE job_id=?", (identifier,))
         db.execute("UPDATE generation_sequence SET last_id=max(last_id, ?) WHERE singleton=1", (identifier,))
@@ -589,8 +595,11 @@ class JobStore:
                 for job_id, _, _, primary, retained_by in jobs:
                     if retained_by is not None and primary == chapter_id:
                         db.execute("UPDATE jobs SET chapter_id=? WHERE id=?", (retained_by, job_id))
-                for job_id, files in removable.items():
-                    self._remove_generation(db, job_id, *files)
+                cleanup = [] if keep_text else [(relative, False)]
+                for job_id, (directories, legacy_files) in removable.items():
+                    cleanup.extend((item.relative_to(self.root).as_posix(), True) for item in directories)
+                    cleanup.extend((item.relative_to(self.root).as_posix(), False) for item in legacy_files)
+                    self._delete_generation_rows(db, job_id)
                 db.execute("DELETE FROM chapter_jobs WHERE chapter_id=?", (chapter_id,))
                 # Keep retry keys so a delayed retry cannot restore the chapter.
                 for key, raw in db.execute("SELECT request_key, response_json FROM import_receipts"):
@@ -600,15 +609,61 @@ class JobStore:
                                    ('{"status":"removed"}', key))
                 db.execute("UPDATE chapter_sequence SET last_id=max(last_id, ?) WHERE singleton=1", (chapter_id,))
                 db.execute("DELETE FROM chapters WHERE id=?", (chapter_id,))
-                if not keep_text:
-                    path.unlink(missing_ok=True)
-                return {"removed_job_ids": list(removable)}
+                # Commit retirement before touching files. Pending file work survives
+                # a crash or permission error, and none of those files is still served.
+                db.executemany("INSERT OR IGNORE INTO chapter_cleanup (path, is_directory) VALUES (?, ?)", cleanup)
         except (RuntimeError, ValueError, TypeError) as exc:
             raise JobFailure("invalid_path", "Chapter files or stored references are invalid.", 409) from exc
         except OSError as exc:
-            raise JobFailure("cleanup_failed", "Chapter cleanup is incomplete. Retry removal to finish it.", 503) from exc
+            raise JobFailure("cleanup_failed", "Chapter files could not be checked. Try removal again.", 503) from exc
         except sqlite3.OperationalError as exc:
             raise JobFailure("cleanup_busy", "Chapter cleanup is unavailable or busy. Refresh and retry.", 503) from exc
+        result = {"removed_job_ids": list(removable)}
+        if not self.reap_chapter_files():
+            result["cleanup_pending"] = True
+        return result
+
+    def reap_chapter_files(self) -> bool:
+        """Finish committed removals, including ones interrupted by process shutdown."""
+        complete = True
+        try:
+            with connect(self.database) as db:
+                db.execute("BEGIN IMMEDIATE")
+                for relative, is_directory in db.execute("SELECT path, is_directory FROM chapter_cleanup").fetchall():
+                    path = self.root / relative
+                    try:
+                        if not self._safe_chapter_cleanup_path(db, path, is_directory):
+                            raise ValueError("Invalid cleanup path")
+                        if is_directory:
+                            if path.exists():
+                                shutil.rmtree(path)
+                        else:
+                            path.unlink(missing_ok=True)
+                    except (OSError, RuntimeError, ValueError):
+                        complete = False
+                        continue
+                    db.execute("DELETE FROM chapter_cleanup WHERE path=?", (relative,))
+        except sqlite3.OperationalError:
+            complete = False
+        if not complete:
+            log.warning("ChapterCast has pending file cleanup from removed chapters")
+        return complete
+
+    def _safe_chapter_cleanup_path(self, db, path, is_directory):
+        if path.resolve() != path or not path.is_relative_to(self.root):
+            return False
+        relative = path.relative_to(self.root).as_posix()
+        if is_directory:
+            if path.parent not in (self.root / "audio/.work", self.root / "audio/ready"):
+                return False
+            if not path.name.isascii() or not path.name.isdecimal():
+                return False
+            return db.execute("SELECT 1 FROM jobs WHERE id=?", (path.name,)).fetchone() is None
+        if path.parent == self.root / "uploads" and path.suffix == ".txt" and path.name != "voice-preview.txt":
+            return db.execute("SELECT 1 FROM chapters WHERE text_path=?", (relative,)).fetchone() is None
+        if path.parent == self.root / "audio" and path.suffix in {".m4a", ".opus"}:
+            return db.execute("SELECT 1 FROM audio_outputs WHERE path=?", (relative,)).fetchone() is None
+        return False
 
     def output(self, identifier: int, format: str) -> Path:
         with connect(self.database) as db:

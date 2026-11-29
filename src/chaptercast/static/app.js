@@ -671,9 +671,7 @@ function chooseSource(value, carrySettings = false) {
     excludeNotes.checked = settings?.excludeNotes || false;
     importSource = value;
   }
-  // A pending response must not attach to a different view of the upload form.
-  // Keep the settled picker tied to its file when another source is shown.
-  uploadSelectionRevision += 1;
+  // Keep the upload result tied to its file while the listener uses another source.
   if (value !== "upload" && chapterImportNotice.matches(epubUpload?.open)) chapterImportNotice.clear();
   source.value = value;
   for (const name of ["text", "upload", "url"]) {
@@ -1173,10 +1171,10 @@ function describeImport(draft) {
   if (draft.source === "url") return json("url", {title, exclude_notes, url: draft.url});
   if (draft.selection) return json("epub", {title, exclude_notes, upload_id: draft.selection.id, chapter_id: draft.chapterId});
   if (!draft.file) return null;
-  const query = new URLSearchParams({filename: draft.file.name, exclude_notes: String(exclude_notes)});
-  if (title) query.set("title", title);
-  return {path: `/api/import/upload?${query}`, init: {
-    method: "POST", headers: {"Content-Type": "application/octet-stream"}, body: draft.file,
+  const metadata = JSON.stringify({filename: draft.file.name, title, exclude_notes});
+  return {path: "/api/import/upload", init: {
+    method: "POST", headers: {"Content-Type": "application/vnd.chaptercast.upload"},
+    body: new Blob([metadata, "\n", draft.file]),
   }};
 }
 async function clearSubmittedDraft(submittedSource) {
@@ -1460,7 +1458,7 @@ form.addEventListener("submit", async (event) => {
   try {
     const result = await saveChapterImport(describeImport(draft));
     if (result.status === "select_chapter") {
-      if (submittedUpload !== uploadSelectionRevision || source.value !== "upload" || fileInput.files[0] !== submittedFile) return;
+      if (submittedUpload !== uploadSelectionRevision || fileInput.files[0] !== submittedFile) return;
       chapterSelect.replaceChildren(...result.chapters.map((chapter) => {
         const option = document.createElement("option");
         option.value = chapter.id;
@@ -1468,12 +1466,14 @@ form.addEventListener("submit", async (event) => {
         return option;
       }));
       showEpubFields(true);
-      importStatus.textContent = "EPUB uploaded. Choose a chapter, then import it.";
       const selectChapter = () => {
         showView("generate");
+        if (importSource !== "upload") chooseSource("upload");
+        importStatus.textContent = "EPUB uploaded. Choose a chapter, then import it.";
         chapterSelect.focus();
       };
       epubUpload = {id: result.upload_id, file: submittedFile, open: selectChapter};
+      if (importSource === "upload") importStatus.textContent = "EPUB uploaded. Choose a chapter, then import it.";
       if (canHandoff()) selectChapter();
       else chapterImportNotice.show("EPUB uploaded.", submittedFile.name, "Choose chapter", selectChapter);
       return;
@@ -2510,7 +2510,8 @@ async function checkOrDelete(checking) {
     await refreshLibrary(true);
     const visible = document.getElementById("view-library").hidden ? generationStatus : libraryStatus;
     if (visible === generationStatus) activityNotice = null;
-    visible.textContent = removingChapter ? "Chapter removed from the Library."
+    visible.textContent = removingChapter ? (result?.cleanup_pending
+      ? "Chapter removed. Some server files are still awaiting cleanup." : "Chapter removed from the Library.")
       : `${verb === "Remove" ? "Attempt" : "Recording"} #${job.id} ${verb === "Remove" ? "removed" : "deleted"}. Chapter text and other recordings retained.`;
     deleteOpener = nearbyFocusTargets.find(target => target?.getClientRects().length) ?? deleteOpener;
     deleteDialog.close();
