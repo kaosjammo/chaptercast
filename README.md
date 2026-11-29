@@ -2,6 +2,12 @@
 
 A private chapter-to-audiobook tool. Send a Notion page, text or a supported chapter link from your phone. Your desktop generates the narration locally, ready to play or download on your phone.
 
+## Get started
+
+- **Setting up ChapterCast for the first time?** Follow the [installation guide](docs/INSTALL.md) to start it on a Linux computer and connect your phone privately.
+- **Already have a private ChapterCast link?** [Add ChapterCast to your iPhone or Android home screen](docs/USER-GUIDE.md#add-chaptercast-to-your-phone).
+- **Ready to listen?** The [user guide](docs/USER-GUIDE.md) covers imports, voice settings, playback and offline downloads.
+
 **Status:** implementation in progress. Local narration, player and offline shell are implemented. Portable user-service preparation and private deployment instructions are available; controller activation and deployed HTTPS acceptance remain pending.
 
 ## MVP architecture
