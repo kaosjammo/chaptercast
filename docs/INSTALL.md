@@ -32,7 +32,7 @@ These commands are for **Ubuntu or Debian**. On other Linux distributions, insta
    uv sync --locked --managed-python --python 3.11
    ```
 
-   Prefer a download? On GitHub choose **Code → Download ZIP**, extract it, open a terminal in the extracted folder and start with `uv sync`. A Git clone makes future updates easier.
+   Prefer a download? On GitHub choose **Code → Download ZIP**, extract it, and open a terminal in the extracted folder. Run `uv sync --locked --managed-python --python 3.11`, then continue to step 4. A Git clone makes future updates easier.
 
 4. Start ChapterCast and leave this terminal open.
 
@@ -95,5 +95,5 @@ For automatic startup and a persistent private route on Linux, follow the [syste
 - **Start again.** Open a terminal in the same `chaptercast` folder and repeat your start command. If you use the foreground Serve setup, start Serve in a second terminal again. Keep the computer awake for generation and streaming.
 - **Stop.** Press **Ctrl+C** in the Serve terminal to stop phone access, then **Ctrl+C** in the ChapterCast terminal. Your library, recordings and model files stay on disk.
 - **Back up.** With ChapterCast stopped, copy the full `.runtime` folder (or your configured `CHAPTERCAST_DATA_DIR`) somewhere private. It contains imported text, the library database, audio, models and any Notion token. In many Linux file managers, **Ctrl+H** shows hidden folders such as `.runtime`.
-- **Update a Git clone.** Stop the app and back up first. In the same `chaptercast` folder, run `git pull --ff-only` and `uv sync --locked --inexact`, then start ChapterCast again. The update command keeps previously installed voice dependencies. If **Activity** reports that narration is unavailable, open **Set up narration** on the computer.
+- **Update a Git clone.** Stop the app and back up first. In the same `chaptercast` folder, run `git pull --ff-only` and `uv sync --locked --inexact`, then start ChapterCast again. The update command keeps previously installed voice dependencies. If **Activity** reports that narration is unavailable, open **Set up narration** on the computer. If you originally installed with Debian or Ubuntu’s system Python and voice setup cannot create its runtime, install the matching `venv` package for that Python version and retry.
 - **Update a ZIP install.** Download and extract the new source into a separate folder. With the old app stopped, copy the private data folder into the new checkout under the same name, or point `CHAPTERCAST_DATA_DIR` to the same external private directory. Run `uv sync --locked --managed-python --python 3.11` in the new folder and start it. If you previously installed Kokoro manually, follow the [manual setup instructions](../README.md#manual-kokoro-setup) for the new checkout. Keep the old backup until you have checked playback.
