@@ -5,6 +5,7 @@ import csv
 import fcntl
 import hashlib
 from importlib.metadata import PackageNotFoundError, version
+import json
 import logging
 import os
 from pathlib import Path
@@ -29,6 +30,7 @@ PIPER_REPO = "rhasspy/piper-voices"
 PIPER_REVISION = "5512791644e2148e4be301d4c7fc2a4bf51a5057"
 PIPER_PATH = "en/en_GB/northern_english_male/medium/"
 PIPER_VERSION = "1.8.0"
+RUNTIME_STAMP = ".chaptercast-runtime.json"
 KOKORO_PACKAGES = ("kokoro==0.9.4", "misaki[en]==0.9.4", "torch==2.6.0+cpu", "transformers==4.51.3",
                    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/"
                    "en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl")
@@ -172,12 +174,31 @@ def verify_assets(model, directory):
                 raise ValueError("Model file checksum mismatch")
 
 
+class RuntimeNeedsReinstall(ValueError):
+    pass
+
+
+def runtime_identity():
+    return {"python": sys.implementation.cache_tag, "os": sys.platform,
+            "architecture": platform.machine().lower()}
+
+
+def compatible_runtime(dependencies):
+    stamp = dependencies / RUNTIME_STAMP
+    try:
+        return json.loads(stamp.read_text(encoding="utf-8")) == runtime_identity()
+    except (OSError, ValueError):
+        return False
+
+
 def make_backend(model, directory, threads):
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         raise ValueError("FFmpeg is missing")
     dependencies = directory / "packages"
-    if not dependencies.is_dir():
+    if not compatible_runtime(dependencies):
         if not has_runtime(model.name):
+            if dependencies.is_dir():
+                raise RuntimeNeedsReinstall("Narration runtime requires reinstallation")
             raise ValueError("Narration runtime is missing")
         dependencies = None
     adapter = KokoroBackend if model.name == "kokoro" else PiperBackend
@@ -224,6 +245,7 @@ def install_runtime(model, directory, check):
         run_install([str(python), "-m", "pip", "--isolated", "install", "--no-compile", "--disable-pip-version-check",
                      "--no-input", "--no-cache-dir", "--only-binary=:all:", "--index-url", "https://pypi.org/simple",
                      "--target", str(directory / "packages"), *indexes, *packages], check)
+    (directory / "packages" / RUNTIME_STAMP).write_text(json.dumps(runtime_identity()), encoding="utf-8")
 
 
 def run_install(command, check):
@@ -252,6 +274,7 @@ class NarrationSetup:
         self._stop = threading.Event()
         self._state = {"phase": "idle", "model": None, "bytes": 0, "message": ""}
         self._installed = set()
+        self._reinstall = set()
         # Manually installed Kokoro lives in the original model directory.
         if worker.backend is not None:
             self._installed.add("kokoro")
@@ -263,6 +286,9 @@ class NarrationSetup:
                 verify_assets(model, path)
                 worker.install_model(model.name, make_backend(model, path, threads))
                 self._installed.add(model.name)
+            except RuntimeNeedsReinstall:
+                if model.name not in self._installed:
+                    self._reinstall.add(model.name)
             except (OSError, ValueError):
                 log.warning("ChapterCast could not verify the installed %s model", model.label)
 
@@ -279,6 +305,7 @@ class NarrationSetup:
                 "can_install": allowed and self.worker.owns_lock,
                 "models": [{"id": model.name, "label": model.label, "description": model.description,
                             "bytes": model.size, "space_bytes": minimum_space(model), "installed": model.name in self._installed,
+                            "reinstall": model.name in self._reinstall,
                             "blocker": blockers[model.name], "voices": list(model.voices)} for model in MODELS.values()],
                 "setup": dict(self._state)}
 
@@ -352,6 +379,7 @@ class NarrationSetup:
                     raise
                 with self._guard:
                     self._installed.add(model.name)
+                    self._reinstall.discard(model.name)
                     self._state.update(phase="ready", message=f"{model.label} is ready. You can generate audio now.")
         except Exception as error:
             log.warning("ChapterCast narration setup for %s failed at %s (%s)",

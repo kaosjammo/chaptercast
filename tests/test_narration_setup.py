@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from hashlib import sha256
+import json
 from pathlib import Path
 import threading
 import time
@@ -144,6 +145,48 @@ def test_setup_accepts_configured_loopback_address(tmp_path, setup_fixture):
         assert client.post("/api/narration/setup", json={"model": "unknown"}).status_code == 400
         assert client.post("/api/narration/setup", json={"model": "unknown"},
                            headers={"Forwarded": "for=100.64.0.2"}).status_code == 403
+
+
+def test_incompatible_private_runtime_needs_reinstall_and_safe_replacement(tmp_path, monkeypatch):
+    asset = setup.Asset("fixture.bin", len(FIXTURE), sha256(FIXTURE).hexdigest())
+    model = replace(setup.MODELS["piper"], assets=(asset,))
+    monkeypatch.setitem(setup.MODELS, "piper", model)
+    monkeypatch.setattr(setup, "computer_specs", lambda root: SPECS)
+    monkeypatch.setattr(setup, "has_runtime", lambda name: False)
+    monkeypatch.setattr(setup.shutil, "which", lambda tool: "/usr/bin/" + tool)
+    monkeypatch.setattr(setup, "PiperBackend", lambda *args, **options: FixtureBackend())
+
+    directory = tmp_path / "models/piper"
+    dependencies = directory / "packages"
+    dependencies.mkdir(parents=True)
+    (directory / ".ready").touch()
+    (directory / asset.name).write_bytes(FIXTURE)
+    stamp = dependencies / setup.RUNTIME_STAMP
+    stamp.write_text(json.dumps({**setup.runtime_identity(), "python": "cpython-310"}))
+
+    def install(selected, staging, check):
+        path = staging / "packages"
+        path.mkdir()
+        (path / setup.RUNTIME_STAMP).write_text(json.dumps(setup.runtime_identity()))
+
+    def download(selected, item, staging, check, advance):
+        (staging / item.name).write_bytes(FIXTURE)
+
+    monkeypatch.setattr(setup, "install_runtime", install)
+    monkeypatch.setattr(setup, "download_asset", download)
+    settings = Settings(data_dir=tmp_path)
+    with local_client(create_app(settings)) as client:
+        chapter = client.post("/api/import/text", json={"text": "Original runtime upgrade fixture."}).json()
+        model_status = client.get("/api/narration/setup").json()["models"][1]
+        assert model_status["reinstall"] and not model_status["installed"]
+        assert client.get("/api/jobs/worker").json()["backend_ready"] is False
+        assert client.post("/api/narration/setup", json={"model": model.name}).status_code == 202
+        model_status = wait_for(client, "ready")["models"][1]
+        assert model_status["installed"] and not model_status["reinstall"]
+        assert json.loads(stamp.read_text()) == setup.runtime_identity()
+    with local_client(create_app(settings)) as restarted:
+        assert restarted.get("/api/jobs/worker").json()["backend_ready"] is True
+        assert restarted.get("/api/library").json()["chapters"][0]["id"] == chapter["id"]
 
 
 def test_piper_voice_has_an_independent_pipeline_and_preserves_old_settings():

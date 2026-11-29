@@ -1617,8 +1617,8 @@ function renderNarrationSetup(data) {
   for (const gpu of hardware.gpus) specs.push(["GPU", `${gpu.name}${gpu.memory_mib ? ` · ${modelBytes(gpu.memory_mib * 1024 ** 2)}` : ""}`]);
   setupHardware.replaceChildren(...specs.flatMap(([term, detail]) => [element("dt", term), element("dd", detail)]));
   setupHardware.hidden = false;
-  const choices = JSON.stringify(models.map(({id,label,description,bytes,space_bytes,installed,blocker}) =>
-    [id,label,description,bytes,space_bytes,installed,blocker,id === recommended]));
+  const choices = JSON.stringify(models.map(({id,label,description,bytes,space_bytes,installed,reinstall,blocker}) =>
+    [id,label,description,bytes,space_bytes,installed,reinstall,blocker,id === recommended]));
   if (choices !== setupModels.dataset.choices) {
     setupModels.dataset.choices = choices;
     const oldChoice = setupModels.contains(document.activeElement) ? document.activeElement.value : null;
@@ -1633,6 +1633,7 @@ function renderNarrationSetup(data) {
       if (model.id === recommended) title.append(" ", element("small", "Recommended", "setup-recommendation"));
       const detail = model.installed ? "Installed" : `${modelBytes(model.bytes)} model · ${modelBytes(model.space_bytes)} free space needed`;
       words.append(title, element("small", model.description), element("small", detail));
+      if (model.reinstall) words.append(element("small", "Reinstall for this computer’s Python runtime."));
       if (model.blocker && !model.installed) words.append(element("small", model.blocker));
       label.append(radio, words);
       return label;
@@ -1650,7 +1651,8 @@ function renderNarrationSetup(data) {
   if (!canInstall) setupAccess.textContent = "Open ChapterCast on the server computer to install a model.";
   setupInstall.hidden = !selected;
   setupInstall.disabled = setupBusy || running || !selected || (!selected.installed && (!canInstall || !!selected.blocker));
-  setupInstall.textContent = running ? "Installing…" : selected ? `${selected.installed ? "Use" : "Install"} ${selected.label}` : "Install model";
+  const verb = selected?.installed ? "Use" : selected?.reinstall ? "Reinstall" : "Install";
+  setupInstall.textContent = running ? "Installing…" : selected ? `${verb} ${selected.label}` : "Install model";
   setupProgress.hidden = !running;
   let message = setup.message;
   if (setup.phase === "download") {
