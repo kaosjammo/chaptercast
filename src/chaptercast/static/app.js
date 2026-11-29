@@ -1172,7 +1172,7 @@ function describeImport(draft) {
   if (draft.selection) return json("epub", {title, exclude_notes, upload_id: draft.selection.id, chapter_id: draft.chapterId});
   if (!draft.file) return null;
   const metadata = JSON.stringify({filename: draft.file.name, title, exclude_notes});
-  return {path: "/api/import/upload", init: {
+  return {path: "/api/import/upload", upload: {file: draft.file, metadata}, init: {
     method: "POST", headers: {"Content-Type": "application/vnd.chaptercast.upload"},
     body: new Blob([metadata, "\n", draft.file]),
   }};
@@ -1229,17 +1229,19 @@ async function importFingerprint({path, init}) {
     return importHex(new Uint8Array(await crypto.subtle.digest("SHA-256", encode.encode(`${path}\n${importHex(new Uint8Array(digest))}`))));
   } catch { return null; }
 }
-function matchImport({path, init}, fingerprint) {
-  return [...unsettledImports.values()].find(draft =>
-    (draft.path === path && draft.body === init.body) || (fingerprint && draft.fingerprint === fingerprint));
+function matchImport({path, init, upload}, fingerprint) {
+  return [...unsettledImports.values()].find(draft => {
+    const sameUpload = upload && draft.upload?.file === upload.file && draft.upload.metadata === upload.metadata;
+    return (draft.path === path && (draft.body === init.body || sameUpload)) || (fingerprint && draft.fingerprint === fingerprint);
+  });
 }
 async function saveChapterImport(request) {
-  const {path, init} = request;
+  const {path, init, upload} = request;
   const fingerprint = await importFingerprint(request);
   const prior = matchImport(request, fingerprint);
   const key = prior?.key || importHex(crypto.getRandomValues(new Uint8Array(16)));
   // Store the opaque receipt and its request fingerprint before sending. Draft content stays in the editor.
-  unsettledImports.set(key, {path, body: init.body, key, fingerprint, dismissed: prior?.dismissed});
+  unsettledImports.set(key, {path, body: init.body, upload, key, fingerprint, dismissed: prior?.dismissed});
   storeImportJournal();
   try {
     const result = await importRequest(path, {...init, headers: {...init.headers, "Idempotency-Key": key,

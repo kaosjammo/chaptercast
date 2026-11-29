@@ -29,7 +29,7 @@ These commands are for **Ubuntu or Debian**. On other Linux distributions, insta
    ```sh
    git clone https://github.com/kaosjammo/chaptercast.git
    cd chaptercast
-   uv sync --locked --extra tts --python 3.11
+   uv sync --locked --python 3.11
    ```
 
    Prefer a download? On GitHub choose **Code → Download ZIP**, extract it, open a terminal in the extracted folder and start with `uv sync`. A Git clone makes future updates easier.
@@ -37,7 +37,7 @@ These commands are for **Ubuntu or Debian**. On other Linux distributions, insta
 4. Start ChapterCast and leave this terminal open.
 
    ```sh
-   uv run --locked --extra tts chaptercast
+   uv run --no-sync chaptercast
    ```
 
 5. On the same computer, open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) and choose **Activity → Set up narration**. ChapterCast checks the computer and suggests Kokoro or Piper. Choose **Install** for the model you want and wait for it to finish. Model setup needs internet access. If setup reports missing audio tools, check that `ffmpeg` and `ffprobe` both work in the terminal where you start ChapterCast.
@@ -65,7 +65,7 @@ ChapterCast has no account system of its own. Use **Tailscale Serve** over HTTPS
 
    ```sh
    CHAPTERCAST_TRUSTED_HOSTS=chaptercast.example.ts.net \
-     uv run --locked --extra tts chaptercast
+     uv run --no-sync chaptercast
    ```
 
 2. In a second terminal on the computer, check the existing Serve and Funnel settings and the ports already in use.
@@ -95,5 +95,5 @@ For automatic startup and a persistent private route on Linux, follow the [syste
 - **Start again.** Open a terminal in the same `chaptercast` folder and repeat your start command. If you use the foreground Serve setup, start Serve in a second terminal again. Keep the computer awake for generation and streaming.
 - **Stop.** Press **Ctrl+C** in the Serve terminal to stop phone access, then **Ctrl+C** in the ChapterCast terminal. Your library, recordings and model files stay on disk.
 - **Back up.** With ChapterCast stopped, copy the full `.runtime` folder (or your configured `CHAPTERCAST_DATA_DIR`) somewhere private. It contains imported text, the library database, audio, models and any Notion token. In many Linux file managers, **Ctrl+H** shows hidden folders such as `.runtime`.
-- **Update a Git clone.** Stop the app and back up first. In the same `chaptercast` folder, run `git pull --ff-only` and `uv sync --locked --extra tts`, then start ChapterCast again. If **Activity** reports that narration is unavailable, open **Set up narration** on the computer.
-- **Update a ZIP install.** Download and extract the new source into a separate folder. With the old app stopped, copy the private data folder into the new checkout under the same name, or point `CHAPTERCAST_DATA_DIR` to the same external private directory. Run `uv sync --locked --extra tts --python 3.11` in the new folder and start it. Keep the old backup until you have checked playback.
+- **Update a Git clone.** Stop the app and back up first. In the same `chaptercast` folder, run `git pull --ff-only` and `uv sync --locked --inexact`, then start ChapterCast again. The update command keeps previously installed voice dependencies. If **Activity** reports that narration is unavailable, open **Set up narration** on the computer.
+- **Update a ZIP install.** Download and extract the new source into a separate folder. With the old app stopped, copy the private data folder into the new checkout under the same name, or point `CHAPTERCAST_DATA_DIR` to the same external private directory. Run `uv sync --locked --python 3.11` in the new folder and start it. If you previously installed Kokoro manually, follow the [manual setup instructions](../README.md#manual-kokoro-setup) for the new checkout. Keep the old backup until you have checked playback.

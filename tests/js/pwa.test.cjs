@@ -4,6 +4,37 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 
+test('upload retry reuses the key for the same file and metadata when hashing is unavailable', async () => {
+  const source = fs.readFileSync('src/chaptercast/static/app.js', 'utf8');
+  const keys = [];
+  const context = vm.createContext({
+    Blob,
+    crypto: {getRandomValues: buffer => buffer.fill(keys.length + 1)},
+    importHex: bytes => Buffer.from(bytes).toString('hex'),
+    unsettledImports: new Map(),
+    storeImportJournal() {},
+    importRequest: async (path, init) => {
+      assert.equal(path, '/api/import/upload');
+      keys.push(init.headers['Idempotency-Key']);
+      throw Object.assign(new Error('Lost connection'), {code: 'connection_lost'});
+    },
+  });
+  vm.runInContext(source.slice(source.indexOf('function describeImport('), source.indexOf('async function clearSubmittedDraft(')), context);
+  vm.runInContext(source.slice(source.indexOf('async function importFingerprint('), source.indexOf('const notionForm =')), context);
+  vm.runInContext(`
+    const file = Object.assign(new Blob(["Original text."]), {name: "original.txt"});
+    const draft = {source: "upload", file, title: "First title", exclude_notes: false};
+  `, context);
+  const submit = draft => vm.runInContext(`saveChapterImport(describeImport(${draft}))`, context);
+  await assert.rejects(submit('draft'), /Lost connection/);
+  await assert.rejects(submit('draft'), /Lost connection/);
+  await assert.rejects(submit('{...draft, title: "Second title"}'), /Lost connection/);
+  await assert.rejects(submit('draft'), /Lost connection/);
+  assert.equal(keys[0], keys[1]);
+  assert.notEqual(keys[0], keys[2]);
+  assert.equal(keys[0], keys[3]);
+});
+
 function worker({failPath} = {}) {
   const handlers = {}, entries = new Map(), requests = [], opened = [];
   let online = true;
