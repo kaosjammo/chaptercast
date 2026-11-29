@@ -9,7 +9,7 @@ Set up ChapterCast on a Linux computer that can stay awake while you generate or
 
 ## 1. Install on the computer
 
-These commands are for **Ubuntu or Debian**. On other Linux distributions, install the equivalent packages using your package manager. ChapterCast uses Python 3.11 or 3.12, which uv can install for you. Kokoro generates audio on the computer’s CPU. Allow several gigabytes of free disk space for dependencies, voices and recordings, and an internet connection for the initial downloads.
+These commands are for **Ubuntu or Debian**. On other Linux distributions, install the equivalent packages using your package manager. The commands use Python 3.11 managed by uv, which includes the virtual environment tools needed to install a voice. If you choose a system Python instead, install the matching `venv` package (usually `python3-venv` on Debian or Ubuntu). Allow several gigabytes of free disk space for dependencies, voices and recordings, and an internet connection for the initial downloads.
 
 1. Open **Terminal** and install Git, FFmpeg and Poppler. FFmpeg includes `ffprobe`, which ChapterCast uses to check its audio. Poppler is needed for PDF import.
 
@@ -29,7 +29,7 @@ These commands are for **Ubuntu or Debian**. On other Linux distributions, insta
    ```sh
    git clone https://github.com/kaosjammo/chaptercast.git
    cd chaptercast
-   uv sync --locked --python 3.11
+   uv sync --locked --managed-python --python 3.11
    ```
 
    Prefer a download? On GitHub choose **Code → Download ZIP**, extract it, open a terminal in the extracted folder and start with `uv sync`. A Git clone makes future updates easier.
@@ -96,4 +96,4 @@ For automatic startup and a persistent private route on Linux, follow the [syste
 - **Stop.** Press **Ctrl+C** in the Serve terminal to stop phone access, then **Ctrl+C** in the ChapterCast terminal. Your library, recordings and model files stay on disk.
 - **Back up.** With ChapterCast stopped, copy the full `.runtime` folder (or your configured `CHAPTERCAST_DATA_DIR`) somewhere private. It contains imported text, the library database, audio, models and any Notion token. In many Linux file managers, **Ctrl+H** shows hidden folders such as `.runtime`.
 - **Update a Git clone.** Stop the app and back up first. In the same `chaptercast` folder, run `git pull --ff-only` and `uv sync --locked --inexact`, then start ChapterCast again. The update command keeps previously installed voice dependencies. If **Activity** reports that narration is unavailable, open **Set up narration** on the computer.
-- **Update a ZIP install.** Download and extract the new source into a separate folder. With the old app stopped, copy the private data folder into the new checkout under the same name, or point `CHAPTERCAST_DATA_DIR` to the same external private directory. Run `uv sync --locked --python 3.11` in the new folder and start it. If you previously installed Kokoro manually, follow the [manual setup instructions](../README.md#manual-kokoro-setup) for the new checkout. Keep the old backup until you have checked playback.
+- **Update a ZIP install.** Download and extract the new source into a separate folder. With the old app stopped, copy the private data folder into the new checkout under the same name, or point `CHAPTERCAST_DATA_DIR` to the same external private directory. Run `uv sync --locked --managed-python --python 3.11` in the new folder and start it. If you previously installed Kokoro manually, follow the [manual setup instructions](../README.md#manual-kokoro-setup) for the new checkout. Keep the old backup until you have checked playback.
