@@ -5,7 +5,7 @@ from pathlib import Path
 import sqlite3
 from typing import Iterator
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 8
 SCHEMA_V1 = """
 CREATE TABLE IF NOT EXISTS chapters (
     id INTEGER PRIMARY KEY,
@@ -114,6 +114,50 @@ INSERT OR IGNORE INTO generation_sequence (singleton, last_id) VALUES (1, 0);
 UPDATE generation_sequence SET last_id = max(last_id, coalesce((SELECT max(id) FROM jobs), 0));
 """
 
+MIGRATION_V5 = """
+CREATE TABLE IF NOT EXISTS import_receipts (
+    request_key TEXT PRIMARY KEY,
+    request_hash TEXT NOT NULL,
+    response_json TEXT NOT NULL
+);
+"""
+
+MIGRATION_V6 = """
+ALTER TABLE chapters ADD COLUMN source_filename TEXT;
+CREATE TABLE epub_upload_sources (
+    upload_id TEXT PRIMARY KEY,
+    filename TEXT NOT NULL
+);
+"""
+
+MIGRATION_V7 = """
+CREATE TABLE IF NOT EXISTS chapter_sequence (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    last_id INTEGER NOT NULL CHECK (last_id >= 0)
+);
+INSERT OR IGNORE INTO chapter_sequence (singleton, last_id) VALUES (1, 0);
+UPDATE chapter_sequence SET last_id = max(last_id, coalesce((SELECT max(id) FROM chapters), 0));
+"""
+
+MIGRATION_V8 = """
+CREATE TABLE IF NOT EXISTS chapter_cleanup (
+    path TEXT PRIMARY KEY,
+    is_directory INTEGER NOT NULL CHECK (is_directory IN (0, 1))
+);
+"""
+
+
+def insert_chapter(db: sqlite3.Connection, title: str, text_path: str,
+                   source_url: str | None = None, source_filename: str | None = None) -> int:
+    # Start with a write so even imports without retry receipts reserve IDs in order.
+    db.execute("""UPDATE chapter_sequence
+        SET last_id = max(last_id, coalesce((SELECT max(id) FROM chapters), 0)) + 1
+        WHERE singleton=1""")
+    identifier = db.execute("SELECT last_id FROM chapter_sequence WHERE singleton=1").fetchone()[0]
+    db.execute("""INSERT INTO chapters (id, title, text_path, source_url, source_filename)
+        VALUES (?, ?, ?, ?, ?)""", (identifier, title, text_path, source_url, source_filename))
+    return identifier
+
 
 @contextmanager
 def connect(path: Path) -> Iterator[sqlite3.Connection]:
@@ -142,7 +186,16 @@ def initialise(path: Path) -> None:
                 script += MIGRATION_V2
             if version < 3:
                 script += MIGRATION_V3
-            script += MIGRATION_V4
+            if version < 4:
+                script += MIGRATION_V4
+            if version < 5:
+                script += MIGRATION_V5
+            if version < 6:
+                script += MIGRATION_V6
+            if version < 7:
+                script += MIGRATION_V7
+            if version < 8:
+                script += MIGRATION_V8
             for statement in script.split(";"):
                 if statement.strip():
                     db.execute(statement)

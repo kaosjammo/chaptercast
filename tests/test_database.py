@@ -14,7 +14,8 @@ def test_schema_is_idempotent_and_preserves_metadata(tmp_path):
         tables = {row[0] for row in db.execute(
             "SELECT name FROM sqlite_master WHERE type = 'table'"
         )}
-        assert tables == {"chapters", "jobs", "audio_outputs", "job_chunks", "chapter_jobs", "generation_sequence"}
+        assert tables == {"chapters", "jobs", "audio_outputs", "job_chunks", "chapter_jobs", "generation_sequence",
+                          "import_receipts", "epub_upload_sources", "chapter_sequence", "chapter_cleanup"}
         db.execute(
             "INSERT INTO chapters (title, text_path) VALUES (?, ?)",
             ("Original test fixture", "uploads/original.txt"),
@@ -71,3 +72,32 @@ def test_concurrent_startups_apply_schema_once(tmp_path):
     with connect(path) as db:
         assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_version_four_adds_receipts_without_changing_chapters(tmp_path):
+    path = tmp_path / "metadata.sqlite3"
+    initialise(path)
+    with connect(path) as db:
+        db.execute("INSERT INTO chapters (title, text_path) VALUES ('Existing chapter', 'uploads/existing.txt')")
+        db.execute("DROP TABLE import_receipts")
+        db.execute("DROP TABLE epub_upload_sources")
+        db.execute("ALTER TABLE chapters DROP COLUMN source_filename")
+        db.execute("PRAGMA user_version = 4")
+    initialise(path)
+    with connect(path) as db:
+        assert db.execute("SELECT id, title, source_filename FROM chapters").fetchall() == [(1, "Existing chapter", None)]
+        assert db.execute("SELECT count(*) FROM import_receipts").fetchone()[0] == 0
+
+
+def test_version_five_preserves_receipts_when_adding_optional_filenames(tmp_path):
+    path = tmp_path / "metadata.sqlite3"
+    initialise(path)
+    with connect(path) as db:
+        db.execute("DROP TABLE epub_upload_sources")
+        db.execute("ALTER TABLE chapters DROP COLUMN source_filename")
+        db.execute("INSERT INTO import_receipts VALUES ('previous-key', 'hash', '{}')")
+        db.execute("PRAGMA user_version = 5")
+    initialise(path)
+    with connect(path) as db:
+        assert db.execute("SELECT request_key FROM import_receipts").fetchall() == [("previous-key",)]
+        assert db.execute("SELECT count(*) FROM epub_upload_sources").fetchone()[0] == 0

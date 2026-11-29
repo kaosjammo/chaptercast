@@ -135,6 +135,102 @@ def test_delete_cross_import_cached_generation_preserves_all_chapters(store):
     assert store.enqueue(second)['id'] > job['id']
 
 
+def test_remove_chapter_preserves_shared_text_and_reassigns_shared_job(store):
+    first = chapter(store)
+    second = chapter(store)
+    shared = store.enqueue(first)
+    assert store.enqueue(second)['id'] == shared['id']
+    exclusive = store.enqueue(first, GenerationSettings(speed=1.1))
+    retained = artifact_dirs(store, shared['id'])
+    removed = artifact_dirs(store, exclusive['id'])
+    store.cancel(shared['id'])
+    store.cancel(exclusive['id'])
+
+    assert store.remove_chapter(first) == {'removed_job_ids': [exclusive['id']]}
+    assert all(path.exists() for path in retained)
+    assert all(not path.exists() for path in removed)
+    assert (store.root / 'uploads/fixture.txt').exists()
+    job = store.get(shared['id'])
+    assert job['chapter_id'] == second and job['chapter_ids'] == [second]
+    assert [chapter['id'] for chapter in store.library(0, 20)['chapters']] == [second]
+    assert store.library(0, 20)['jobs'][0]['chapter_id'] == second
+    with connect(store.database) as db:
+        assert db.execute('PRAGMA foreign_key_check').fetchall() == []
+
+    assert store.remove_chapter(second) == {'removed_job_ids': [shared['id']]}
+    assert all(not path.exists() for path in retained)
+    assert not (store.root / 'uploads/fixture.txt').exists()
+
+
+def test_chapter_removal_waits_for_jobs_and_preflights_all_bundles(store):
+    identifier = chapter(store)
+    first = store.enqueue(identifier)
+    second = store.enqueue(identifier, GenerationSettings(speed=1.1))
+    paths = artifact_dirs(store, first['id'])
+    store.cancel(first['id'])
+    with pytest.raises(JobFailure, match='finish') as busy:
+        store.remove_chapter(identifier)
+    assert busy.value.code == 'chapter_active'
+    assert all(path.exists() for path in paths)
+    store.cancel(second['id'])
+    with connect(store.database) as db:
+        db.execute('INSERT INTO audio_outputs (job_id, format, path) VALUES (?, ?, ?)',
+                   (second['id'], 'm4a', 'uploads/fixture.txt'))
+    with pytest.raises(JobFailure) as unsafe:
+        store.remove_chapter(identifier)
+    assert unsafe.value.code == 'invalid_path'
+    assert all(path.exists() for path in paths)
+    assert (store.root / 'uploads/fixture.txt').exists()
+
+
+def test_chapter_removal_commits_before_file_cleanup_and_retries_interruption(store, monkeypatch):
+    identifier = chapter(store)
+    first = store.enqueue(identifier)
+    second = store.enqueue(identifier, GenerationSettings(speed=1.1))
+    paths = [*artifact_dirs(store, first['id']), *artifact_dirs(store, second['id'])]
+    for job in (first, second):
+        store.cancel(job['id'])
+    original = shutil.rmtree
+    def denied(path, *args, **kwargs):
+        if path == paths[-1]:
+            raise PermissionError('Temporary cleanup failure')
+        return original(path, *args, **kwargs)
+    monkeypatch.setattr(shutil, 'rmtree', denied)
+
+    result = store.remove_chapter(identifier)
+    assert result['cleanup_pending'] is True
+    assert sorted(result['removed_job_ids']) == [first['id'], second['id']]
+    library = store.library(0, 20)
+    assert library['chapters'] == library['jobs'] == []
+    assert paths[-1].exists()
+    with connect(store.database) as db:
+        assert db.execute('SELECT path FROM chapter_cleanup').fetchall() == [(f"audio/ready/{second['id']}",)]
+
+    monkeypatch.setattr(shutil, 'rmtree', original)
+    assert JobStore(store.root).reap_chapter_files()
+    assert all(not path.exists() for path in paths)
+
+
+def test_remove_imported_chapter_invalidates_receipt_and_keeps_stale_id_safe(tmp_path):
+    headers = {'Idempotency-Key': 'a' * 32}
+    draft = {'title': 'Original removal fixture', 'text': 'The bell rang across the water.'}
+    with TestClient(create_app(Settings(data_dir=tmp_path)), base_url='http://127.0.0.1') as client:
+        identifier = client.post('/api/import/text', json=draft, headers=headers).json()['id']
+        url = f'/api/chapters/{identifier}'
+        assert client.get(url).status_code == 204
+        assert client.delete(url, headers={'Origin': 'https://foreign.test'}).status_code == 403
+        assert client.delete(url, headers={'Origin': 'http://127.0.0.1'}).json() == {'removed_job_ids': []}
+        assert client.get(url).json()['code'] == 'missing_chapter'
+        assert client.get(url + '/text').status_code == 404
+        assert list((tmp_path / 'uploads').iterdir()) == []
+        assert client.post('/api/import/text', json=draft, headers=headers).status_code == 410
+        assert client.post('/api/import/receipts', json={'keys': list(headers.values())}).json() == {'chapters': []}
+        replacement = client.post('/api/import/text', json=draft).json()['id']
+        assert replacement > identifier
+        assert client.delete(url).status_code == 404
+        assert [item['id'] for item in client.get('/api/library').json()['chapters']] == [replacement]
+
+
 def test_cancel_during_finalising_blocks_delete_until_worker_finishes(store, ffmpeg):
     entered, release = threading.Event(), threading.Event()
     class PausingBackend(SyntheticBackend):
@@ -277,6 +373,9 @@ def test_schema_three_existing_ids_seed_durable_sequence(store):
     job = store.enqueue(chapter(store))
     with connect(store.database) as db:
         db.execute('DROP TABLE generation_sequence')
+        db.execute('DROP TABLE import_receipts')
+        db.execute('DROP TABLE epub_upload_sources')
+        db.execute('ALTER TABLE chapters DROP COLUMN source_filename')
         db.execute('PRAGMA user_version=3')
     initialise(store.database)
     store.cancel(job['id'])

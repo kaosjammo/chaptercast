@@ -13,21 +13,27 @@ function updateChapterCastMediaSession(audio) {
     } else session.setPositionState({});
   } catch { /* Individual browser implementations may omit position support. */ }
 }
-function setChapterCastMediaSession(audio, title, onPlayFailure) {
+function setChapterCastMediaSession(audio, title, onPlayFailure, canStream = () => true, play = () => audio.play()) {
   if (!("mediaSession" in navigator)) return;
   chapterCastSessionAudio = audio;
   const session = navigator.mediaSession;
   if (typeof MediaMetadata !== "undefined") session.metadata = new MediaMetadata({title, artist: "ChapterCast"});
+  const active = () => audio === chapterCastSessionAudio;
   const seekTo = seconds => {
-    if (Number.isFinite(seconds) && Number.isFinite(audio.duration) && audio.duration > 0) {
+    if (active() && canStream() && Number.isFinite(seconds) && Number.isFinite(audio.duration) && audio.duration > 0) {
       audio.currentTime = Math.max(0, Math.min(audio.duration, seconds));
       updateChapterCastMediaSession(audio);
     }
   };
+  const pause = () => { if (active()) audio.pause(); };
   const handlers = {
-    play: async () => { try { await audio.play(); } catch { onPlayFailure(); } },
-    pause: () => audio.pause(),
-    stop: () => { audio.pause(); seekTo(0); },
+    play: async () => {
+      if (!active() || !canStream()) return;
+      try { await play(); }
+      catch { if (active() && canStream()) onPlayFailure(); }
+    },
+    pause,
+    stop: () => { pause(); seekTo(0); },
     seekbackward: details => seekTo(audio.currentTime - (details.seekOffset ?? 15)),
     seekforward: details => seekTo(audio.currentTime + (details.seekOffset ?? 15)),
     seekto: details => seekTo(details.seekTime),

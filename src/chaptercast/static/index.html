@@ -1,154 +1,576 @@
-<!DOCTYPE html>
-
-<html lang="en">
+<!doctype html>
+<html lang="en-AU">
 <head>
-<meta charset="utf-8"/>
-<meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
-<meta content="light dark" name="color-scheme"/>
-<meta content="#305843" name="theme-color"/>
-<title>ChapterCast</title>
-<link href="/static/manifest.webmanifest" rel="manifest"/>
-<link href="/static/icons/icon-192.png" rel="icon" type="image/png"/>
-<link href="/static/icons/icon-192.png" rel="apple-touch-icon"/>
-<link href="/static/style.css" rel="stylesheet"/>
-<script defer="" src="/static/media-session.js"></script>
-<script defer="" src="/static/app.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6f3eb">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#161e1a">
+  <title>ChapterCast</title>
+  <link rel="manifest" href="/static/manifest.webmanifest"/>
+  <link rel="icon" type="image/png" href="/static/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+  <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/media-session.js"></script>
+  <script defer src="/static/app.js"></script>
 </head>
 <body>
-<main><header class="app-header">
-<div class="brand"><h1>ChapterCast</h1><details id="help"><summary>Help</summary><div id="help-content"><section aria-labelledby="offline-heading">
-<h2 id="offline-heading">Install and listen offline</h2>
-<p id="shell-status" role="status">Preparing the offline shell…</p>
+  <svg class="icon-definitions" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="icon-listen" viewBox="0 0 24 24"><path d="M3 14v-2a9 9 0 0 1 18 0v2M3 14v4a2 2 0 0 0 2 2h2v-7H5a2 2 0 0 0-2 2m18-1v4a2 2 0 0 1-2 2h-2v-7h2a2 2 0 0 1 2 2"/></symbol>
+      <symbol id="icon-import" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/></symbol>
+      <symbol id="icon-activity" viewBox="0 0 24 24"><path d="M2 12h4l3-7 5 14 3-7h5"/></symbol>
+      <symbol id="icon-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.4 9a2.6 2.6 0 1 1 4.2 2c-1.1.8-1.6 1.2-1.6 2.2M12 16.5h.01"/></symbol>
+      <symbol id="icon-link" viewBox="0 0 24 24"><path d="m10 13 4-4m-6.5 7.5-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m6-1 1-1a3.5 3.5 0 0 1 5 5l-4 4a3.5 3.5 0 0 1-5 0" transform="translate(0 1)"/></symbol>
+      <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+      <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M20 8a8 8 0 1 0 .3 7M20 3v5h-5"/></symbol>
+      <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></symbol>
+      <symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+      <symbol id="icon-book" viewBox="0 0 24 24"><path d="M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1v14"/></symbol>
+      <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="icon-sliders" viewBox="0 0 24 24"><path d="M4 7h6m4 0h6M4 17h10m4 0h2M10 4v6m4 4v6"/></symbol>
+      <symbol id="icon-play" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="icon-pause" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14" stroke-width="3"/></symbol>
+      <symbol id="icon-warning" viewBox="0 0 24 24"><path d="m12 3 10 17H2L12 3zm0 6v4m0 3.5h.01"/></symbol>
+    </defs>
+  </svg>
+  <main>
+    <header class="app-header">
+      <div class="brand">
+        <img src="/static/icons/icon-192.png" width="40" height="40" alt="">
+        <h1>ChapterCast</h1>
+        <a hidden href="#library-heading" id="library-jump">
+          <svg class="icon" aria-hidden="true"><use href="#icon-book"/></svg><span>Skip to chapters</span>
+        </a>
+      </div>
+      <nav aria-label="Workspace" role="tablist">
+        <button aria-controls="view-library" aria-selected="true" id="tab-library" role="tab" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#icon-listen"/></svg>Listen
+        </button>
+        <button aria-controls="view-generate" aria-selected="false" id="tab-generate" role="tab" tabindex="-1" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#icon-import"/></svg>Import
+        </button>
+        <button aria-controls="view-activity" aria-selected="false" id="tab-activity" role="tab" tabindex="-1" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#icon-activity"/></svg><span>Activity</span><span hidden id="activity-count"></span>
+        </button>
+      </nav>
+      <details id="help">
+        <summary><svg class="icon" aria-hidden="true"><use href="#icon-help"/></svg>Help</summary>
+        <div id="help-content">
+          <section aria-labelledby="offline-heading">
+            <h2 id="offline-heading">Install and listen offline</h2>
+            <p>To listen offline, download the M4A while connected and open it in your device’s audio player.</p>
+            <p>To install ChapterCast, use Safari’s Share menu on iPhone or your browser menu on Android.</p>
+            <p id="shell-status" role="status">Preparing the offline interface…</p>
+            <p id="offline-limits">Only the interface is saved offline. Importing, creating audio, refreshing the library, streaming and downloading need the server.</p>
+          </section>
+          <section aria-labelledby="connection-heading">
+            <h2 id="connection-heading">Server connection</h2>
+            <p id="connection-status" role="status">Checking connection…</p>
+            <button class="secondary" id="check-connection" type="button">Check connection</button>
+            <noscript><p>Enable JavaScript to check the connection, or visit <a href="/health">server health</a>.</p></noscript>
+          </section>
+        </div>
+      </details>
+    </header>
+    <div class="notice" hidden id="offline-banner">
+      <svg class="icon" aria-hidden="true"><use href="#icon-warning"/></svg>
+      <p id="offline-status" role="status"></p>
+      <button class="secondary" id="retry-connection" type="button">Check connection</button>
+    </div>
+    <div class="notice" hidden id="shell-update">
+      <p role="status">An interface update is ready. Reloading clears unsaved input and stops playback.</p>
+      <button class="secondary" id="reload-shell" type="button">Reload interface</button>
+    </div>
+    <p class="visually-hidden" id="import-announcement" role="status"></p>
+    <div class="notice outcome-notice" hidden id="import-outcome">
+      <div class="import-outcome-copy">
+        <div class="import-outcome-heading">
+          <svg class="icon" aria-hidden="true"><use href="#icon-warning"/></svg>
+          <p class="outcome-message" id="import-outcome-message"></p>
+        </div>
+        <p class="outcome-detail" id="import-outcome-detail"></p>
+      </div>
+      <button class="secondary outcome-open" id="import-outcome-open" type="button"></button>
+      <button aria-label="Dismiss import message" class="icon-button outcome-dismiss" id="import-outcome-dismiss" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg>
+      </button>
+    </div>
+    <p class="visually-hidden" id="notion-announcement" role="status"></p>
+    <div class="notice outcome-notice" hidden id="notion-outcome">
+      <div class="import-outcome-copy">
+        <div class="import-outcome-heading">
+          <svg class="icon" aria-hidden="true"><use href="#icon-warning"/></svg>
+          <p class="outcome-message" id="notion-outcome-message"></p>
+        </div>
+        <p class="outcome-detail" id="notion-outcome-detail"></p>
+      </div>
+      <button class="secondary outcome-open" id="notion-outcome-open" type="button"></button>
+      <button aria-label="Dismiss Notion message" class="icon-button outcome-dismiss" id="notion-outcome-dismiss" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg>
+      </button>
+    </div>
+    <p class="visually-hidden" id="recovered-import-announcement" role="status"></p>
+    <div class="notice outcome-notice" hidden id="recovered-import-outcome">
+      <div class="import-outcome-copy">
+        <div class="import-outcome-heading">
+          <svg class="icon" aria-hidden="true"><use href="#icon-warning"/></svg>
+          <p class="outcome-message" id="recovered-import-outcome-message"></p>
+        </div>
+        <p class="outcome-detail" id="recovered-import-outcome-detail"></p>
+      </div>
+      <button class="secondary outcome-open" id="recovered-import-outcome-open" type="button"></button>
+      <button aria-label="Dismiss recovered import message" class="icon-button outcome-dismiss" id="recovered-import-outcome-dismiss" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg>
+      </button>
+    </div>
+    <p class="visually-hidden" id="narration-announcement" role="status"></p>
+    <div hidden id="active-progress">
+      <div class="narration-banner-primary">
+        <p class="narration-banner-copy" id="active-label"><span class="narration-banner-title" id="active-title"></span><span aria-hidden="true" class="narration-banner-divider"> · </span><span id="active-state"></span></p>
+        <div class="narration-banner-actions">
+          <button data-server-action hidden id="play-completed-narration" type="button">Play</button>
+          <button class="secondary" id="show-activity" type="button">View activity<svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg></button>
+          <button aria-controls="active-title active-following-title" aria-expanded="false" class="quiet" hidden id="narration-title-more" type="button">Full titles</button>
+        </div>
+      </div>
+      <div id="active-narration-progress">
+        <p class="narration-banner-copy" hidden id="active-narration-following"><span class="narration-banner-title" id="active-following-title"></span><span aria-hidden="true" class="narration-banner-divider"> · </span><span id="active-following-state"></span></p>
+        <progress aria-labelledby="active-label" id="active-bar" max="1" value="0"></progress>
+      </div>
+    </div>
 
-<p class="hint" id="offline-limits">Only the app interface is saved offline. Library updates, imports, generation, streaming and new downloads need the server. Nothing submitted offline is queued or retried automatically.</p>
-<p class="hint">On iPhone, open Safari’s Share menu and choose Add to Home Screen. On Android, look for Install app or Add to Home screen in your browser menu. To listen offline, download the M4A and open it in your device’s audio player.</p>
-</section><section aria-labelledby="connection-heading">
-<h2 id="connection-heading">Server connection</h2>
-<p aria-live="polite" id="connection-status" role="status">Checking connection…</p>
-<button id="check-connection" type="button">Check connection</button>
-<noscript><p>Enable JavaScript to check the connection, or visit <a href="/health">server health</a>.</p></noscript>
-</section></div></details></div>
-<nav aria-label="Workspace" role="tablist"><button aria-controls="view-library" aria-selected="true" id="tab-library" role="tab" type="button">Listen</button><button aria-controls="view-generate" aria-selected="false" id="tab-generate" role="tab" tabindex="-1" type="button">Import</button><button aria-controls="view-activity" aria-selected="false" id="tab-activity" role="tab" tabindex="-1" type="button">Activity <span hidden="" id="activity-count"></span></button></nav>
-<p hidden="" id="offline-status" role="status"></p><p hidden="" id="shell-update" role="status">New interface available. Reload when ready: unsaved input resets and playback stops. <button id="reload-shell" type="button">Reload interface</button></p>
-</header><div hidden="" id="active-progress"><button id="show-activity" type="button">View activity</button><div><p id="active-label"></p><progress aria-labelledby="active-label" id="active-bar" max="1" value="0"></progress></div></div>
-<div class="workspace" id="workspace"><section aria-labelledby="tab-library" id="view-library" role="tabpanel" tabindex="0">
-<section aria-labelledby="notion-heading" class="notion-composer">
-<h2 id="notion-heading">Listen to a Notion page</h2>
-<form id="notion-form">
-<label class="visually-hidden" for="notion-url">Notion page link</label>
-<div class="notion-fields">
-<input autocapitalize="none" autocomplete="off" enterkeyhint="go" id="notion-url" inputmode="url" maxlength="2048" placeholder="Paste a Notion page link" required spellcheck="false" type="url"/>
-<button id="notion-submit" type="submit">Create audio</button>
-</div>
-</form>
-<p id="notion-status" role="status"></p>
-<div class="notion-result" hidden id="notion-result">
-<div><h3 id="notion-title"></h3><p id="notion-progress-label" role="status"></p></div>
-<button hidden id="notion-play" type="button">Play</button>
-<button hidden id="notion-retry" type="button">Create again</button>
-<progress aria-labelledby="notion-progress-label" hidden id="notion-progress" max="1" value="0"></progress>
-</div>
-</section>
-<section aria-labelledby="library-heading" class="view-content">
-<div class="section-heading"><h2 id="library-heading">Library</h2><button id="refresh-library" type="button">Refresh</button></div>
+    <aside aria-label="Quick playback controls" hidden id="quick-player">
+      <svg class="icon" aria-hidden="true"><use href="#icon-listen"/></svg>
+      <div class="quick-player-identity">
+        <p id="quick-player-title"></p>
+        <p id="quick-player-recording"><span id="quick-player-recording-number"></span><span id="quick-player-narration"></span><span aria-hidden="true" id="quick-player-compact-copy"></span></p>
+        <p hidden id="quick-player-source"><span id="quick-player-copy"></span><span class="filename-tail" hidden id="quick-player-file"><bdi aria-hidden="true"></bdi><span class="visually-hidden" id="quick-player-file-label"></span></span></p>
+      </div>
+      <button aria-describedby="quick-player-title quick-player-recording quick-player-status" id="quick-player-toggle" type="button">Play</button>
+      <button aria-controls="player-section" aria-label="Full player" class="quiet" id="quick-player-open" type="button">
+        <span class="full-player-label">Full player</span><span class="short-player-label">Player</span>
+      </button>
+      <div class="quick-player-recovery" hidden id="quick-player-recovery">
+        <p id="quick-player-status" role="status"></p>
+        <button data-server-action hidden id="quick-player-try-format" type="button"></button>
+      </div>
+    </aside>
 
-<p aria-live="polite" id="library-status" role="status">Loading library…</p>
-<ul class="cards" id="library-list"></ul>
-<div class="actions" hidden id="library-pagination"><button disabled="" id="library-previous" type="button">Previous page</button><span id="library-page"></span><button disabled="" id="library-next" type="button">Next page</button></div>
-</section></section><section aria-labelledby="tab-generate" hidden="" id="view-generate" role="tabpanel" tabindex="0"><section aria-labelledby="import-heading" class="view-content">
-<h2 id="import-heading">Import a chapter</h2>
-<p>Paste text, upload a PDF or UTF-8 TXT file or choose a chapter from an EPUB.</p>
-<form id="import-form">
-<label for="import-source">Source</label>
-<select id="import-source">
-<option value="text">Pasted text</option>
-<option value="upload">PDF, TXT or EPUB upload</option>
-<option value="url">FanFiction.net chapter URL</option>
-</select>
-<label for="import-title">Title (optional)</label>
-<input id="import-title" maxlength="200" type="text"/>
-<div id="text-fields">
-<label for="chapter-text">Chapter text</label>
-<textarea aria-describedby="text-limit" id="chapter-text" rows="5"></textarea>
-<p class="hint" id="text-limit">Up to 1 MiB of UTF-8 text. Blank lines separate paragraphs.</p>
-</div>
-<div hidden="" id="upload-fields">
-<label for="chapter-file">PDF, TXT or EPUB file</label>
-<input accept=".pdf,.txt,.epub,application/pdf" aria-describedby="upload-limit" id="chapter-file" type="file"/>
-<p class="hint" id="upload-limit">PDF or EPUB up to 10 MiB. TXT up to 1 MiB. PDF narration uses selectable text. Scanned pages need OCR first.</p>
-<div hidden="" id="epub-fields">
-<label for="epub-chapter">EPUB chapter in reading order</label>
-<select id="epub-chapter"></select>
-</div>
-</div>
-<div hidden="" id="url-fields">
-<label for="chapter-url">HTTPS FanFiction.net chapter URL</label>
-<input id="chapter-url" maxlength="512" placeholder="https://www.fanfiction.net/s/story/chapter/title" type="url"/>
-</div>
-<label class="checkbox"><input id="exclude-notes" type="checkbox"/> Exclude recognised author notes and EPUB footnotes</label>
-<p class="hint">Removes paragraphs starting “A/N:” or “Author’s Note:” and marked EPUB notes. Unlabelled notes remain; check your source before importing.</p>
-<button id="import-submit" type="submit">Import chapter</button>
-</form>
-<p aria-live="polite" id="import-status" role="status"></p>
-<div hidden="" id="ffn-fallback">
-<p>FanFiction.net blocked this request. No chapter was imported.</p>
-<button id="fallback-paste" type="button">Paste text instead</button>
-<button id="fallback-upload" type="button">Upload a file instead</button>
-</div>
-</section><details id="voice-settings"><summary>Voice &amp; narration settings</summary><section aria-labelledby="voice-heading" class="view-content">
-<h2 id="voice-heading">British voice preview</h2>
-<p>An original short sample, generated locally with the same settings as a chapter.</p>
-<form id="preview-form">
-<label for="voice">Voice</label>
-<select id="voice">
-<option value="bf_emma">Emma (British, default)</option>
-<option value="bf_isabella">Isabella (British)</option>
-<option value="bm_george">George (British)</option>
-<option value="bm_lewis">Lewis (British)</option>
-</select>
-<label for="speed">Narration speed (0.5–2)</label>
-<input id="speed" max="2" min="0.5" required="" step="0.05" type="number" value="1"/>
-<button id="preview-submit" type="submit">Generate preview</button>
-</form>
-<p aria-live="polite" id="preview-status" role="status">Generate a sample to hear the selected voice.</p>
-<audio controls="" hidden="" id="voice-preview" preload="none"></audio>
-<div id="generation-downloads"></div>
-</section></details></section><section aria-labelledby="tab-activity" hidden="" id="view-activity" role="tabpanel" tabindex="0"><section aria-labelledby="queue-heading" class="view-content">
-<h2 id="queue-heading">Activity</h2>
-<p class="hint" id="worker-status"></p>
-<p class="hint">Progress counts synthesised chunks. At 100%, encoding and validation may still be running. Closing this page does not cancel a job.</p>
-<ul class="cards" id="queue-list"></ul>
-<p id="queue-empty">No generations yet.</p>
-<p aria-live="polite" id="generation-status" role="status"></p>
-</section></section></div><section aria-labelledby="player-heading" class="player" hidden="" id="player-section">
-<h2 class="visually-hidden" id="player-heading">Chapter player</h2>
-<h3 id="player-title" tabindex="-1"></h3>
+    <audio hidden id="chapter-player" preload="metadata"></audio>
+    <section aria-describedby="player-recording" aria-labelledby="player-heading" class="player" hidden id="player-section">
+      <h2 class="visually-hidden" id="player-heading">Chapter player</h2>
+      <div class="player-identity">
+        <span class="player-icon"><svg class="icon" aria-hidden="true"><use href="#icon-listen"/></svg></span>
+        <div class="player-name">
+          <h3 id="player-title" tabindex="-1"></h3>
+          <div class="chapter-identity" hidden id="player-chapter-identity">
+            <span class="filename-tail" hidden id="player-chapter-file"><bdi></bdi></span>
+            <span id="player-chapter-source"></span>
+            <span id="player-chapter-date"></span>
+          </div>
+          <div class="player-caption-row">
+            <span class="player-caption" id="player-recording"></span>
+            <button aria-controls="player-full-details" aria-expanded="false" class="quiet" hidden id="player-title-more" type="button">Show full title</button>
+            <button class="quiet opening-lines-toggle" hidden id="player-opening-lines" type="button">Show opening lines</button>
+          </div>
+        </div>
+      </div>
+      <div class="transport">
+        <div class="player-recovery" hidden id="player-connection">
+          <p id="player-connection-status" role="status">Reconnect to resume playback.</p>
+          <button aria-describedby="player-title player-recording player-connection-status" class="quiet" id="player-reconnect" type="button">Check connection</button>
+        </div>
+        <button aria-label="Back 15 seconds" data-server-action data-action-unavailable disabled id="skip-back" type="button">−15<span>s</span></button>
+        <button aria-describedby="player-title player-recording player-status" id="player-toggle" type="button">
+          <svg class="icon" aria-hidden="true"><use id="player-toggle-icon" href="#icon-play"/></svg>
+          <span id="player-toggle-label">Play</span>
+        </button>
+        <button aria-label="Forward 15 seconds" data-server-action data-action-unavailable disabled id="skip-forward" type="button">+15<span>s</span></button>
+      </div>
+      <div class="player-timeline">
+        <label class="visually-hidden" for="seek">Chapter position</label>
+        <input data-server-action data-action-unavailable disabled id="seek" max="1" min="0" step="0.1" type="range" value="0">
+        <p class="player-time" id="player-time"><span id="player-current">0:00</span><span id="player-duration">—</span></p>
+        <p class="player-feedback" id="player-status" role="status"></p>
+      </div>
+      <div class="player-copy-details">
+        <div hidden id="player-full-details">
+          <p id="player-full-title"></p>
+          <p hidden id="player-full-file"></p>
+          <p hidden id="player-full-source"></p>
+        </div>
+        <p class="opening-lines-excerpt" hidden id="player-excerpt" role="status"></p>
+      </div>
+      <button aria-expanded="false" aria-controls="player-downloads" class="quiet player-tool" data-server-action data-download-toggle id="player-download" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Download
+      </button>
+      <div class="actions player-drawer" hidden id="player-downloads"></div>
+      <button aria-expanded="false" aria-controls="player-settings" class="quiet player-tool" id="player-more" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#icon-sliders"/></svg><span>Playback options</span>
+      </button>
+      <div class="player-drawer" hidden id="player-settings">
+        <div class="settings-row">
+          <div>
+            <label for="playback-rate">Playback speed</label>
+            <select id="playback-rate">
+              <option value="0.5">0.5×</option><option value="0.75">0.75×</option>
+              <option selected value="1">1×</option><option value="1.25">1.25×</option>
+              <option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option>
+            </select>
+          </div>
+          <div>
+            <label for="playback-format">Streaming format</label>
+            <p class="hint" hidden id="player-format-offline">Reconnect to change format.</p>
+            <select data-server-action id="playback-format"></select>
+          </div>
+        </div>
+        <p class="hint" id="position-status" role="status">This browser remembers your position and playback speed for each recording.</p>
+      </div>
+      <button aria-label="Close player" class="icon-button" id="player-dismiss" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg>
+      </button>
+      <div class="player-exits" hidden id="player-exits">
+        <button class="quiet player-tool" id="player-return" type="button"></button>
+        <button class="quiet player-tool" hidden id="player-stop" type="button">Stop and close</button>
+      </div>
+    </section>
 
+    <div class="workspace" id="workspace">
+      <section aria-labelledby="tab-library" id="view-library" role="tabpanel" tabindex="0">
+        <section aria-labelledby="continue-listening-heading" class="continue-listening" hidden id="continue-listening">
+          <div>
+            <h2 id="continue-listening-heading">Continue listening</h2>
+            <p id="continue-listening-title"></p>
+            <p class="chapter-identity filename-tail" hidden id="continue-listening-file"><bdi></bdi></p>
+          </div>
+          <div class="continue-listening-actions">
+            <span aria-hidden="true" class="continue-listening-position"><span id="continue-listening-time"></span><span id="continue-listening-voice"></span></span>
+            <button data-server-action id="continue-listening-play" type="button">Resume</button>
+            <button aria-controls="continue-listening-title continue-listening-file" aria-expanded="false" class="quiet" hidden id="continue-title-more" type="button">Full title</button>
+          </div>
+          <p class="chapter-identity" hidden id="continue-listening-identity"></p>
+        </section>
+        <div class="notion-entry" id="notion-entry">
+          <div class="notion-entry-actions">
+            <h2 class="first-use-heading" tabindex="-1">Turn chapters into audio</h2>
+            <button aria-label="Import a chapter" aria-describedby="first-use-formats" class="secondary" hidden id="import-first-use" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#icon-import"/></svg>
+              <span>Import a chapter<span class="first-use-formats" id="first-use-formats">PDF, TXT, EPUB, pasted text, AO3 or FanFiction.net</span></span>
+            </button>
+            <button aria-controls="notion-composer" aria-expanded="false" aria-label="Create from Notion" class="secondary" id="notion-disclosure" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#icon-link"/></svg>
+              <span class="notion-disclosure-label">Create from Notion</span>
+              <span class="notion-disclosure-compact" aria-hidden="true">From Notion</span>
+              <svg class="icon notion-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div class="composer-art" aria-hidden="true">
+              <div class="art-orbit"></div>
+              <div class="art-book">
+                <span class="art-page art-page-left"></span>
+                <span class="art-page art-page-right"></span>
+              </div>
+              <div class="art-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            </div>
+          </div>
+          <section aria-labelledby="notion-heading" class="notion-composer" hidden id="notion-composer">
+            <div class="notion-content">
+              <h2 id="notion-heading">Listen to a Notion page</h2>
+              <form id="notion-form">
+                <div class="notion-form-heading">
+                  <label for="notion-url">Notion page link</label>
+                  <button aria-haspopup="dialog" class="quiet" id="notion-voice" type="button">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-sliders"/></svg>
+                    <span>Default voice <span id="notion-voice-selection">Emma · 1×</span></span>
+                  </button>
+                </div>
+                <div class="notion-fields">
+                  <div class="link-field">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-link"/></svg>
+                    <input aria-describedby="notion-access-hint notion-status" autocapitalize="none" autocomplete="off" enterkeyhint="go" id="notion-url" inputmode="url" maxlength="2048" placeholder="Paste link" required spellcheck="false" type="url">
+                  </div>
+                  <button data-server-action id="notion-submit" type="submit">Create audio<svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg></button>
+                </div>
+              </form>
+              <p id="notion-status" class="form-status" role="status"></p>
+              <p id="notion-access-hint"><span id="notion-access-copy">Share the page with the ChapterCast connection first.</span> <a id="notion-sharing-help" href="https://www.notion.com/help/add-and-manage-connections-with-the-api" target="_blank" rel="noreferrer">How to share the Notion page<span class="visually-hidden"> (opens in a new tab)</span></a></p>
+              <button aria-haspopup="dialog" class="secondary narration-setup-action" data-narration-setup hidden id="notion-setup" type="button">Set up narration</button>
+              <div class="notion-result" hidden id="notion-result">
+                <div><h3 aria-describedby="notion-progress-label" id="notion-title" tabindex="-1"></h3><p id="notion-progress-label" role="status"></p></div>
+                <button data-server-action hidden id="notion-play" type="button">Play</button>
+                <button data-server-action hidden id="notion-retry" type="button">Create again</button>
+                <progress aria-labelledby="notion-progress-label" hidden id="notion-progress" max="1" value="0"></progress>
+              </div>
+            </div>
+          </section>
+        </div>
+        <section aria-labelledby="library-heading" class="library">
+          <div class="section-heading">
+            <h2 id="library-heading" tabindex="-1">Library</h2>
+            <div class="library-actions">
+              <button aria-haspopup="dialog" class="secondary voice-setting" hidden id="library-voice" type="button">
+                <svg class="icon" aria-hidden="true"><use href="#icon-sliders"/></svg><span class="voice-setting-name">Default voice</span><span id="library-voice-selection">Emma · 1×</span>
+              </button>
+              <button aria-controls="library-search" aria-expanded="false" aria-label="Search library" class="secondary" hidden id="library-search-toggle" title="Search library" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg><span>Search</span></button>
+              <button aria-label="Refresh library" class="secondary" id="refresh-library" title="Refresh library" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg><span>Refresh</span></button>
+            </div>
+            <p id="library-status" role="status">Loading library…</p>
+          </div>
+          <form aria-label="Chapter library" class="library-search" hidden id="library-search" role="search">
+            <label for="library-query">Search chapter titles or #number</label>
+            <div class="library-search-controls">
+              <input autocomplete="off" id="library-query" maxlength="200" placeholder="Title or #number" type="search">
+              <button aria-label="Clear search" class="secondary" hidden id="library-search-clear" title="Clear search" type="button">
+                <span>Clear</span><svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg>
+              </button>
+            </div>
+          </form>
+          <div class="refresh-problem" hidden id="library-search-problem">
+            <p id="library-search-error" role="status"></p>
+            <button class="secondary" data-server-action id="library-search-retry" type="button">Retry search</button>
+          </div>
+          <div class="empty-state" hidden id="library-empty">
+            <span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#icon-book"/></svg></span>
+            <div><h3>No chapters yet</h3><p>Audio you create and chapters you import will appear here.</p></div>
+          </div>
+          <p class="library-no-results" hidden id="library-no-results">No titles match. Try part of a title.</p>
+          <ul class="cards" id="library-list"></ul>
+          <div class="actions pagination" hidden id="library-pagination">
+            <p class="visually-hidden" id="library-page-status" role="status"></p>
+            <button class="secondary" disabled id="library-previous" type="button">Previous page</button>
+            <span id="library-page"></span>
+            <button class="secondary" disabled id="library-next" type="button">Next page</button>
+          </div>
+        </section>
+      </section>
 
-<audio hidden="" id="chapter-player" preload="metadata"></audio>
+      <section aria-labelledby="tab-generate" hidden id="view-generate" role="tabpanel" tabindex="0">
+        <header class="view-heading">
+          <div class="import-heading-line">
+            <h2 id="import-heading" tabindex="-1">Import a chapter</h2>
+            <button aria-haspopup="dialog" class="secondary voice-setting" id="voice-settings" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#icon-sliders"/></svg>
+              <span class="voice-setting-name">Default voice</span><span id="voice-selection">Emma · 1×</span>
+            </button>
+          </div>
+          <div class="import-paths">
+            <a href="#chapter-file" id="import-upload">Upload PDF, TXT or EPUB</a>
+            <a href="#notion-url" id="import-notion">Create from Notion</a>
+          </div>
+        </header>
+        <section aria-labelledby="import-heading" class="surface import-surface">
+          <form autocomplete="off" id="import-form">
+            <div class="import-intro">
+              <div>
+                <div class="import-source-heading">
+                  <label for="import-source">Source</label>
+                  <a href="#chapter-url" id="import-fanfiction">Fanfiction link</a>
+                </div>
+                <select id="import-source">
+                  <option value="text">Pasted text</option>
+                  <option value="upload">Upload PDF, TXT or EPUB</option>
+                  <option value="url">AO3 or FanFiction.net link</option>
+                </select>
+              </div>
+              <div>
+                <label for="import-title">Title <span class="optional">(optional)</span></label>
+                <input id="import-title" maxlength="200" type="text">
+              </div>
+            </div>
+            <div aria-labelledby="retained-import-label" class="retained-import-drafts" hidden id="retained-import-drafts" role="group">
+              <p id="retained-import-label">Drafts kept from other sources</p>
+              <div class="actions">
+                <button class="quiet" data-import-draft="text" hidden type="button">Return to pasted text</button>
+                <button class="quiet" data-import-draft="upload" hidden type="button">Return to file upload</button>
+                <button class="quiet" data-import-draft="url" hidden type="button">Return to chapter link</button>
+              </div>
+            </div>
+            <div id="text-fields">
+              <label for="chapter-text">Chapter text</label>
+              <textarea aria-describedby="chapter-text-error text-limit" id="chapter-text" rows="7"></textarea>
+              <p class="field-error" hidden id="chapter-text-error"></p>
+              <div class="draft-update" hidden id="draft-update">
+                <p id="draft-update-status" role="status"></p>
+                <button aria-describedby="draft-update-status" class="secondary" id="load-latest-text-draft" type="button">Load latest draft</button>
+              </div>
+              <p class="hint" id="text-limit">Up to <span data-narration-character-limit>100,000</span> characters per chapter for narration. Separate paragraphs with a blank line.</p>
+              <div class="actions draft-save-actions">
+                <button aria-describedby="save-text-draft-status" class="quiet" hidden id="save-text-draft" title="Keep a copy in this browser" type="button">Save draft</button>
+                <p class="form-status" hidden id="save-text-draft-status" role="status"></p>
+              </div>
+              <div class="actions draft-save-actions" hidden id="draft-conflict-actions">
+                <div class="draft-replace-confirmation" hidden id="draft-replace-confirmation">
+                  <p id="replace-text-draft-note">This overwrites the saved copy.</p>
+                  <button aria-describedby="replace-text-draft-note" class="secondary" id="replace-text-draft" type="button">Replace saved draft</button>
+                </div>
+                <a href="#import-heading" id="review-text-draft" rel="noopener" target="_blank">Review saved draft in a new tab</a>
+              </div>
+            </div>
+            <div hidden id="upload-fields">
+              <label for="chapter-file">PDF, TXT or EPUB file</label>
+              <input accept=".pdf,.txt,.epub,application/pdf" aria-describedby="chapter-file-error chapter-file-name file-limit pdf-hint" disabled id="chapter-file" type="file">
+              <p class="field-error" hidden id="chapter-file-error"></p>
+              <p class="hint" id="chapter-file-name"><bdi>No file selected</bdi></p>
+              <p class="hint" id="file-limit">PDF and EPUB up to 10 MiB. TXT up to 1 MiB. Narration supports up to <span data-narration-character-limit>100,000</span> characters per chapter.</p>
+              <p class="hint" id="pdf-hint">PDFs need selectable text. Use text recognition on scanned pages before uploading.</p>
+              <div hidden id="epub-fields">
+                <label for="epub-chapter">EPUB chapter in reading order</label>
+                <select disabled id="epub-chapter"></select>
+              </div>
+            </div>
+            <div hidden id="url-fields">
+              <label for="chapter-url">AO3 or FanFiction.net link</label>
+              <input aria-describedby="url-hint" disabled id="chapter-url" maxlength="512" placeholder="https://archiveofourown.org/works/…" type="url">
+              <p class="hint" id="url-hint">Use an HTTPS link. AO3 work links import the first chapter.</p>
+            </div>
+            <div class="import-notes">
+              <label class="checkbox"><input aria-describedby="notes-hint" id="exclude-notes" type="checkbox"><span id="notes-label">Skip author notes</span></label>
+              <p class="hint" id="notes-hint">Skips paragraphs marked “A/N:” or “Author’s Note:”.</p>
+            </div>
+            <div class="import-connection" hidden id="import-connection">
+              <p id="import-connection-status"></p>
+              <button aria-describedby="import-connection-status" class="secondary" id="import-reconnect" type="button">Check connection</button>
+            </div>
+            <div class="actions import-actions">
+              <button data-server-action id="import-submit" type="submit">Import chapter</button>
+              <button class="quiet" hidden id="discard-import-draft" type="button">Discard draft</button>
+              <button aria-label="Undo draft discard" class="secondary" hidden id="undo-import-discard" type="button">Undo discard</button>
+            </div>
+          </form>
+          <div id="import-feedback" tabindex="-1">
+            <p class="form-status" id="import-status" role="status"></p>
+            <div class="actions fallback-actions" hidden id="import-fallback">
+              <button aria-describedby="import-status" id="fallback-paste" type="button">Paste text instead</button>
+              <button aria-describedby="import-status" class="secondary" id="fallback-upload" type="button">Upload a file instead</button>
+            </div>
+          </div>
+        </section>
+      </section>
 
-<label class="visually-hidden" for="seek">Chapter position</label>
-<input disabled="" id="seek" max="1" min="0" step="0.1" type="range" value="0"/>
-<p class="player-time" id="player-time">Loading duration…</p>
+      <section aria-labelledby="tab-activity" hidden id="view-activity" role="tabpanel" tabindex="0">
+        <header class="view-heading">
+          <h2 id="queue-heading" tabindex="-1">Activity</h2>
+          <p>Track narration in progress and manage past recordings.</p>
+          <p class="hint" hidden id="activity-history-limit"><span>Showing the latest 100 entries.</span> <a href="#library-heading" id="activity-library">Search Library history</a>.</p>
+        </header>
+        <section aria-labelledby="queue-heading">
+          <p class="worker-status" id="worker-status"></p>
+          <p class="offline-activity-note">Showing the last Activity update before disconnection.</p>
+          <div class="refresh-problem" hidden id="activity-refresh-problem">
+            <p id="activity-refresh-status" role="status"></p>
+            <button aria-describedby="activity-refresh-status" class="secondary" data-server-action id="activity-refresh-retry" type="button">Retry activity</button>
+          </div>
+          <div class="recording-feedback">
+            <p class="form-status" id="generation-status" role="status"></p>
+            <button class="secondary" data-server-action hidden id="reuse-recording-play" type="button">Play existing recording</button>
+            <button aria-haspopup="dialog" class="secondary" data-narration-setup hidden id="activity-setup" type="button">Set up narration</button>
+          </div>
+          <div class="quota-recovery" hidden id="quota-recovery">
+            <p id="quota-recovery-title"></p>
+            <button aria-describedby="quota-recovery-title" class="secondary" data-server-action id="quota-recovery-open" type="button">Open chapter in Library</button>
+          </div>
+          <div class="activity-filters" hidden id="activity-filters">
+            <label for="activity-query">Find activity
+              <input autocomplete="off" id="activity-query" maxlength="200" placeholder="Title or #number" type="search">
+            </label>
+            <label for="activity-filter">Status
+              <select id="activity-filter">
+                <option value="">All activity</option>
+                <option value="active">In progress</option>
+                <option value="ready">Ready to play</option>
+                <option value="attempts">Failed or cancelled</option>
+              </select>
+            </label>
+          </div>
+          <p class="hint" id="activity-filter-status" role="status"></p>
+          <button class="quiet" hidden id="activity-hide-revealed" type="button">Hide the revealed entry</button>
+          <ul class="cards" id="queue-list"></ul>
+          <audio hidden id="activity-sample" preload="none"></audio>
+          <div class="empty-state" hidden id="queue-empty">
+            <span class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#icon-activity"/></svg></span>
+            <div><h3>No recordings yet</h3><p>New narration and its progress will appear here.</p></div>
+            <button class="secondary" id="listen-empty" type="button">Go to Listen<svg class="icon" aria-hidden="true"><use href="#icon-arrow"/></svg></button>
+          </div>
+        </section>
+      </section>
+    </div>
 
-<div class="transport">
-<button aria-label="Back 15 seconds" disabled id="skip-back" type="button">−15s</button>
-<button id="player-toggle" type="button">Play</button>
-<button aria-label="Forward 15 seconds" disabled id="skip-forward" type="button">+15s</button>
-</div>
-<p aria-live="polite" class="player-feedback" id="player-status" role="status"></p>
-
-
-<details id="player-more"><summary>Playback options</summary><div class="settings-row">
-<div><label for="playback-rate">Playback speed</label>
-<select id="playback-rate">
-<option value="0.5">0.5×</option><option value="0.75">0.75×</option>
-<option selected="" value="1">1×</option><option value="1.25">1.25×</option>
-<option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option>
-</select>
-</div>
-<div><label for="playback-format">Audio format</label><select id="playback-format"></select></div>
-</div><p class="hint" id="position-status" role="status">Position and playback speed are saved per chapter in this browser.</p><div class="actions" id="player-downloads"></div></details></section>
-<dialog aria-describedby="delete-description" aria-labelledby="delete-heading" id="delete-dialog"><form method="dialog"><h2 id="delete-heading">Delete this generation?</h2><p id="delete-description"></p><p class="hint">Chapter text and other generations stay. This removes server audio and checkpoints; files already saved to your device stay there.</p><div class="actions"><button autofocus="" id="delete-dismiss" type="button">Keep generation</button><button id="delete-confirm" type="button">Delete generation</button></div><p id="delete-status" role="status"></p></form></dialog></main>
+    <dialog aria-labelledby="voice-heading" id="narration-dialog">
+      <form id="preview-form" method="dialog">
+        <h2 id="voice-heading">Voice and narration</h2>
+        <p class="hint">Defaults for all new narration.</p>
+        <div class="settings-row">
+          <div>
+            <label for="voice">Voice</label>
+            <select autofocus id="voice">
+              <optgroup label="British voices">
+                <option value="bf_emma">Emma</option>
+                <option value="bf_isabella">Isabella</option>
+                <option value="bm_george">George</option>
+                <option value="bm_lewis">Lewis</option>
+              </optgroup>
+              <optgroup label="Piper" hidden id="piper-voices">
+                <option value="piper_northern">Northern English</option>
+              </optgroup>
+            </select>
+          </div>
+          <div>
+            <label for="speed">Speed (0.5–2)</label>
+            <input id="speed" max="2" min="0.5" required step="0.05" type="number" value="1">
+          </div>
+        </div>
+        <button class="secondary" data-server-action id="preview-submit" type="button">Generate voice sample</button>
+        <p class="hint offline-dialog-note" id="voice-offline-note">Reconnect to generate or listen to a sample.</p>
+        <p class="form-status" id="preview-status" role="status"></p>
+        <button aria-describedby="preview-status" class="secondary" data-server-action hidden id="preview-retry" type="button">Retry sample playback</button>
+        <button aria-haspopup="dialog" class="secondary narration-setup-action" data-narration-setup hidden id="preview-setup" type="button">Set up narration</button>
+        <audio aria-label="Voice sample" controls hidden id="voice-preview" preload="none"></audio>
+        <div class="actions" id="generation-downloads"></div>
+        <div class="actions voice-footer">
+          <button aria-haspopup="dialog" class="quiet" data-narration-setup type="button">Manage models</button>
+          <button class="quiet" id="voice-cancel" type="button">Cancel</button>
+          <button type="submit">Use settings</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog aria-labelledby="narration-setup-heading" id="narration-setup-dialog">
+      <form method="dialog" id="narration-setup-form">
+        <h2 autofocus id="narration-setup-heading" tabindex="-1">Set up narration</h2>
+        <p id="setup-reason" class="hint"></p>
+        <dl id="setup-hardware" class="setup-hardware" hidden></dl>
+        <fieldset id="setup-models" class="setup-models" hidden>
+          <legend>Local model</legend>
+        </fieldset>
+        <p class="hint" id="setup-access" hidden></p>
+        <p class="form-status" id="setup-status" role="status">Reading this computer’s specs…</p>
+        <progress aria-label="Narration setup progress" id="setup-progress" hidden></progress>
+        <div class="actions">
+          <button id="setup-install" type="button" hidden>Install model</button>
+          <button class="quiet" id="setup-close" type="submit">Close</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog aria-labelledby="player-heading" id="activity-player-dialog"></dialog>
+    <dialog aria-describedby="delete-description delete-chapter-identity delete-recording-details delete-impact" aria-labelledby="delete-heading" id="delete-dialog">
+      <form method="dialog">
+        <h2 autofocus id="delete-heading" tabindex="-1">Delete this recording?</h2>
+        <p class="hint" hidden id="delete-scroll-notice">Actions below</p>
+        <p id="delete-description"></p>
+        <p class="chapter-identity" hidden id="delete-chapter-identity"></p>
+        <button class="quiet opening-lines-toggle" hidden id="delete-opening-lines" type="button">Show opening lines</button>
+        <p class="opening-lines-excerpt" hidden id="delete-opening-excerpt" role="status"></p>
+        <p class="hint" id="delete-recording-details"></p>
+        <p class="hint" id="delete-impact">Server audio and its progress will be deleted. Chapter text, other recordings and your downloads will stay.</p>
+        <div class="actions">
+          <p class="hint" hidden id="delete-decision-identity"><span class="visually-hidden"></span><span aria-hidden="true"></span><bdi aria-hidden="true"></bdi></p>
+          <button class="secondary" id="delete-dismiss" type="button">Keep recording</button>
+          <button aria-describedby="delete-status" class="secondary" hidden id="delete-check" type="button">Check deletion</button>
+          <button class="destructive" data-server-action id="delete-confirm" type="button">Delete recording</button>
+        </div>
+        <p class="hint offline-dialog-note" id="delete-offline-note">Reconnect to delete this recording.</p>
+        <p class="form-status" id="delete-status" role="status" tabindex="-1"></p>
+      </form>
+    </dialog>
+  </main>
 </body>
 </html>

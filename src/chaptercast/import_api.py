@@ -1,24 +1,28 @@
 """Private import endpoints. JSON errors never echo submitted story content."""
 
 import json
+from hashlib import sha256
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from chaptercast import ffn, notion
-from chaptercast.database import connect
+from chaptercast import ao3, ffn, notion
+from chaptercast.database import connect, insert_chapter
 from chaptercast.imports import (
     Chapter, ImportFailure, MAX_TEXT_BYTES, MAX_UPLOAD_BYTES,
     decode_text, epub_chapter, read_epub, text_chapter,
 )
-from chaptercast.jobs import GenerationSettings, JobFailure
+from chaptercast.jobs import GenerationSettings, JobFailure, narration_chunks
 from chaptercast.pdf_import import pdf_chapter
 
 router = APIRouter(prefix="/api/import")
+UPLOAD_MEDIA_TYPE = "application/vnd.chaptercast.upload"
+UPLOAD_METADATA_BYTES = 8192
 
 
 async def body(request: Request, limit: int) -> bytes:
@@ -68,48 +72,162 @@ def private_write(path: Path, content: bytes):
         path.chmod(0o600)
         stream.write(content)
 
+def upload_basename(filename: str) -> str:
+    basename = filename.replace("\\", "/").rsplit("/", 1)[-1]
+    return "".join(character for character in basename if character.isprintable()).strip()
 
-def save(request: Request, chapter: Chapter, source_url: str | None = None, title: str | None = None) -> dict:
+
+def replay_import(db, key: str, request_hash: str) -> dict | None:
+    receipt = db.execute(
+        "SELECT request_hash, response_json FROM import_receipts WHERE request_key = ?", (key,),
+    ).fetchone()
+    if receipt is None:
+        return None
+    stored_hash, response = receipt
+    if stored_hash != request_hash:
+        raise ImportFailure("import_request_changed", "This retry differs from the original import. Submit the changed draft as a new import.", 409)
+    saved = json.loads(response)
+    if saved["status"] == "removed":
+        raise ImportFailure("import_removed", "This chapter was removed from the Library. Start a new import to add it again.", 410)
+    return saved
+
+
+def import_once(request: Request, prepare, *, title: str | None, details: tuple, upload: bytes = b"",
+                source_filename: str | None = None, epub_upload_id: str | None = None) -> dict:
+    """Persist an import and its retry receipt in the same SQLite transaction."""
     root = request.app.state.settings.data_dir
-    relative = Path("uploads") / f"{uuid4().hex}.txt"
+    database = root / "metadata.sqlite3"
+    key = request.headers.get("Idempotency-Key")
+    if key is not None:
+        if not re.fullmatch(r"[a-f0-9]{32}", key):
+            raise ImportFailure("invalid_import_key", "The import retry identifier is invalid.")
+        fingerprint = sha256(json.dumps((request.url.path, title, *details), separators=(",", ":")).encode())
+        fingerprint.update(b"\0")
+        fingerprint.update(upload)
+        request_hash = fingerprint.hexdigest()
+        with connect(database) as db:
+            previous = replay_import(db, key, request_hash)
+        if previous is not None:
+            return previous
+
+    # Remote fetches and file parsing run before acquiring SQLite's write lock.
+    prepared, source_url = prepare()
+    chapter = prepared if isinstance(prepared, Chapter) else None
+    if chapter and request.headers.get("X-ChapterCast-Import-For-Narration") == "1":
+        try:
+            narration_chunks(chapter.text, request.app.state.jobs.limits)
+        except JobFailure as error:
+            raise ImportFailure("narration_too_large", error.message, error.status) from error
+    identifier = uuid4().hex
+    relative = Path("uploads") / f"{identifier}{'.txt' if chapter else '.epub'}"
     path = root / relative
     try:
-        private_write(path, chapter.text.encode("utf-8"))
-        with connect(root / "metadata.sqlite3") as db:
-            cursor = db.execute("INSERT INTO chapters (title, text_path, source_url) VALUES (?, ?, ?)", (title or chapter.title, relative.as_posix(), source_url))
-            identifier = cursor.lastrowid
+        with connect(database) as db:
+            if key is not None:
+                db.execute("BEGIN IMMEDIATE")
+                previous = replay_import(db, key, request_hash)
+                if previous is not None:
+                    return previous
+            if chapter is None:
+                private_write(path, upload)
+                if source_filename:
+                    db.execute("INSERT INTO epub_upload_sources (upload_id, filename) VALUES (?, ?)",
+                               (identifier, source_filename))
+                response = {"upload_id": identifier, "chapters": [{"id": item.id, "title": item.title} for item in prepared], "status": "select_chapter"}
+            else:
+                private_write(path, chapter.text.encode("utf-8"))
+                display_title = title or chapter.title
+                if epub_upload_id is not None:
+                    saved = db.execute("SELECT filename FROM epub_upload_sources WHERE upload_id=?", (epub_upload_id,)).fetchone()
+                    source_filename = saved[0] if saved else None
+                chapter_id = insert_chapter(db, display_title, relative.as_posix(), source_url, source_filename)
+                response = {"id": chapter_id, "title": display_title, "paragraphs": chapter.paragraphs,
+                            "characters": len(chapter.text), "status": "imported"}
+            if key is not None:
+                db.execute("INSERT INTO import_receipts (request_key, request_hash, response_json) VALUES (?, ?, ?)",
+                           (key, request_hash, json.dumps(response)))
     except BaseException:
         path.unlink(missing_ok=True)
         raise
-    return {"id": identifier, "title": title or chapter.title, "paragraphs": chapter.paragraphs, "characters": len(chapter.text), "status": "imported"}
+    return response
+
+
+@router.post("/receipts")
+async def recover_import_receipts(request: Request):
+    data = await payload(request, 8192)
+    keys = data.get("keys")
+    if not isinstance(keys, list) or not 1 <= len(keys) <= 100 or any(
+        not isinstance(key, str) or not re.fullmatch(r"[a-f0-9]{32}", key) for key in keys
+    ):
+        raise ImportFailure("invalid_import_keys", "The import receipt identifiers are invalid.")
+
+    def confirmed_chapters():
+        database = request.app.state.settings.data_dir / "metadata.sqlite3"
+        chapters = []
+        with connect(database) as db:
+            for key in dict.fromkeys(keys):
+                row = db.execute("SELECT response_json FROM import_receipts WHERE request_key = ?", (key,)).fetchone()
+                if row is None:
+                    continue
+                saved = json.loads(row[0])
+                if saved["status"] == "imported":
+                    chapters.append({"key": key, "id": saved["id"], "title": saved["title"]})
+        return {"chapters": chapters}
+
+    return await run_in_threadpool(confirmed_chapters)
 
 
 @router.post("/text", status_code=201)
 async def import_text(request: Request):
     data = await payload(request)
     title, exclude = options(data)
-    chapter = text_chapter(field(data, "text"), exclude)
-    return await run_in_threadpool(save, request, chapter, title=title)
+    text = field(data, "text")
+    return await run_in_threadpool(import_once, request, lambda: (text_chapter(text, exclude), None),
+                                   title=title, details=(exclude, text))
 
 
 @router.post("/upload")
 async def import_upload(request: Request):
-    filename = request.query_params.get("filename", "")
-    extension = Path(filename).suffix.lower()
+    media_type = request.headers.get("content-type", "").partition(";")[0].lower()
+    if media_type == UPLOAD_MEDIA_TYPE:
+        # The browser prefixes the file with one line of JSON. Keep private
+        # filenames and chapter titles out of the HTTP access log.
+        raw = await body(request, MAX_UPLOAD_BYTES + UPLOAD_METADATA_BYTES + 1)
+        metadata, separator, data = raw.partition(b"\n")
+        try:
+            if not separator or len(metadata) > UPLOAD_METADATA_BYTES:
+                raise ValueError("Invalid upload metadata length")
+            fields = json.loads(metadata)
+            if not isinstance(fields, dict):
+                raise ValueError("Invalid upload metadata")
+        except (ValueError, UnicodeError, RecursionError) as exc:
+            raise ImportFailure("invalid_input", "Upload metadata must contain valid JSON.") from exc
+    else:
+        # Preserve compatibility with raw uploads from API clients.
+        fields = {"filename": request.query_params.get("filename", ""), "title": request.query_params.get("title"),
+                  "exclude_notes": request.query_params.get("exclude_notes", "false") == "true"}
+        data = None
+    filename = field(fields, "filename")
+    basename = upload_basename(filename)
+    extension = Path(basename).suffix.lower()
     if extension not in {".txt", ".epub", ".pdf"}:
         raise ImportFailure("unsupported_file", "Upload a PDF, UTF-8 TXT or EPUB file.")
-    data = await body(request, MAX_TEXT_BYTES if extension == ".txt" else MAX_UPLOAD_BYTES)
-    title, exclude = options({"title": request.query_params.get("title"), "exclude_notes": request.query_params.get("exclude_notes", "false") == "true"})
-    if extension == ".txt":
-        chapter = text_chapter(decode_text(data), exclude)
-        return JSONResponse(await run_in_threadpool(save, request, chapter, title=title), status_code=201)
-    if extension == ".pdf":
-        chapter = await run_in_threadpool(pdf_chapter, data, filename, exclude)
-        return JSONResponse(await run_in_threadpool(save, request, chapter, title=title), status_code=201)
-    chapters = await run_in_threadpool(read_epub, data)
-    upload_id = uuid4().hex
-    await run_in_threadpool(private_write, request.app.state.settings.data_dir / "uploads" / f"{upload_id}.epub", data)
-    return {"upload_id": upload_id, "chapters": [{"id": chapter.id, "title": chapter.title} for chapter in chapters], "status": "select_chapter"}
+    limit = MAX_TEXT_BYTES if extension == ".txt" else MAX_UPLOAD_BYTES
+    if data is None:
+        data = await body(request, limit)
+    elif len(data) > limit:
+        raise ImportFailure("too_large", "Input exceeds the import size limit.", 413)
+    title, exclude = options(fields)
+    def prepare():
+        if extension == ".txt":
+            return text_chapter(decode_text(data), exclude), None
+        if extension == ".pdf":
+            return pdf_chapter(data, basename, exclude), None
+        return read_epub(data), None
+
+    response = await run_in_threadpool(import_once, request, prepare, title=title,
+                                       details=(filename, exclude), upload=data, source_filename=basename[:200])
+    return JSONResponse(response, status_code=200 if extension == ".epub" else 201)
 
 
 @router.post("/epub", status_code=201)
@@ -120,44 +238,57 @@ async def import_epub(request: Request):
     if not re.fullmatch(r"[a-f0-9]{32}", upload_id):
         raise ImportFailure("invalid_input", "Invalid EPUB upload identifier.")
     path = request.app.state.settings.data_dir / "uploads" / f"{upload_id}.epub"
-    if not path.is_file():
-        raise ImportFailure("missing_upload", "EPUB upload is no longer available. Upload it again.", 404)
     chapter_id = field(data, "chapter_id")
 
     def select():
-        with path.open("rb") as stream:
-            chapters = read_epub(stream.read(MAX_UPLOAD_BYTES + 1))
+        try:
+            with path.open("rb") as stream:
+                chapters = read_epub(stream.read(MAX_UPLOAD_BYTES + 1))
+        except FileNotFoundError:
+            raise ImportFailure("missing_upload", "EPUB upload is no longer available. Upload it again.", 404) from None
         selected = next((c for c in chapters if c.id == chapter_id), None)
         if selected is None:
             raise ImportFailure("invalid_chapter", "Select a chapter from this EPUB's reading order.")
-        return epub_chapter(selected, exclude)
+        return epub_chapter(selected, exclude), None
 
-    chapter = await run_in_threadpool(select)
-    return await run_in_threadpool(save, request, chapter, title=title)
+    return await run_in_threadpool(import_once, request, select, title=title,
+                                   details=(upload_id, chapter_id, exclude), epub_upload_id=upload_id)
 
 
 @router.post("/url", status_code=201)
 async def import_url(request: Request):
     data = await payload(request)
     title, exclude = options(data)
-    chapter, url = await run_in_threadpool(ffn.fetch_chapter, field(data, "url"), exclude)
-    return await run_in_threadpool(save, request, chapter, source_url=url, title=title)
+    url = field(data, "url")
+    try:
+        host = urlsplit(url).hostname
+    except ValueError:
+        host = None
+    if host in ao3.HOSTS:
+        fetch_chapter = ao3.fetch_chapter
+    elif host in ffn.HOSTS:
+        fetch_chapter = ffn.fetch_chapter
+    else:
+        raise ImportFailure("unsupported_url", "Use a public HTTPS AO3 or FanFiction.net chapter link.")
+    return await run_in_threadpool(import_once, request, lambda: fetch_chapter(url, exclude),
+                                   title=title, details=(url, exclude))
 
 
 @router.post("/notion", status_code=202)
 async def narrate_notion(request: Request):
     data = await payload(request, 8192)
     identifier = notion.page_id(field(data, "url").strip())
+    app = request.app.state
     try:
-        settings = GenerationSettings(voice=data.get("voice", "bf_emma"), speed=data.get("speed", 1.0))
+        default_voice = next(iter(app.worker.voice_ids), "bf_emma")
+        settings = GenerationSettings(voice=data.get("voice", default_voice), speed=data.get("speed", 1.0))
     except TypeError as exc:
         raise JobFailure("invalid_settings", "Select a supported voice and narration speed.") from exc
-    app = request.app.state
 
     def submit_notion():
         token = notion.read_token(app.settings.data_dir / "notion-token")
-        if app.worker.backend is None:
-            raise JobFailure("backend_unavailable", "Narration needs local voice models on your ChapterCast computer.", 503)
+        if settings.voice not in app.worker.voice_ids:
+            raise JobFailure("backend_unavailable", "Set up the model for this voice in ChapterCast first.", 503)
         chapter = notion.NotionPage(token, app.jobs.limits.max_characters).chapter(identifier)
         return app.jobs.enqueue_notion(chapter, f"https://www.notion.so/{identifier.hex}", settings)
 

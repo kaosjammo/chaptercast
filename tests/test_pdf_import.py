@@ -62,14 +62,15 @@ def poppler():
 
 
 def test_pdf_uses_shared_import_and_narration_queue(client, tmp_path, poppler):
-    response = client.post("/api/import/upload", params={"filename": "Original.PDF", "exclude_notes": "true"}, content=ORIGINAL_PDF)
+    response = client.post("/api/import/upload", params={"filename": "/private/Original.PDF", "exclude_notes": "true"}, content=ORIGINAL_PDF)
     assert response.status_code == 201, response.json()
     chapter = response.json()
     assert chapter["title"] == "Original"
     assert chapter["paragraphs"] == 2
     assert "text" not in chapter
     with connect(tmp_path / "metadata.sqlite3") as db:
-        stored, = db.execute("SELECT text_path FROM chapters WHERE id = ?", (chapter["id"],)).fetchone()
+        stored, filename = db.execute("SELECT text_path, source_filename FROM chapters WHERE id = ?", (chapter["id"],)).fetchone()
+    assert filename == "Original.PDF"
     assert list((tmp_path / "uploads").iterdir()) == [tmp_path / stored]
     assert (tmp_path / stored).read_text() == "A page from the café.\n\nThe second page begins here."
     assert client.post("/api/jobs", json={"chapter_id": chapter["id"]}).status_code == 202

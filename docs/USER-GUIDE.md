@@ -41,11 +41,12 @@ Open **Import**, select the source and optionally supply a title. Use text and f
 | TXT | Choose **PDF, TXT or EPUB upload** and select a UTF-8 `.txt` file up to 1 MiB. |
 | PDF | Use the same upload option. ChapterCast reads selectable text in page order from PDFs up to 10 MiB. If a scan has no selectable text, run text recognition (OCR) first or paste the text yourself. |
 | EPUB | Upload an unencrypted `.epub` up to 10 MiB. Select one chapter from the list and choose **Import selected chapter**. Repeat for each chapter you want. |
-| FanFiction.net | Choose **FanFiction.net chapter URL** and paste the HTTPS link to one chapter. If the site blocks the request, use pasted text or a file. |
+| AO3 | Choose **AO3 or FanFiction.net link** and paste a public HTTPS link. A work link imports the first chapter. To import a later chapter, copy its own link. |
+| FanFiction.net | Choose the same link option and paste the HTTPS link to one chapter. If the site blocks the request, use pasted text or a file. |
 
-**Exclude recognised author notes and EPUB footnotes** skips paragraphs labelled `A/N:` or `Author’s Note:` and notes marked as such in an EPUB. Edit the pasted text yourself if you need to remove unlabelled notes.
+**Skip author notes** skips recognised author notes and notes marked as such in an EPUB. Edit the pasted text yourself if you need to remove unlabelled notes.
 
-Choose **Import chapter** for pasted text, TXT, PDF or a FanFiction.net link. For EPUB, choose it once to list the chapters, then import your selection. The chapter appears under **Listen → Library**. Choose **Generate audio** on its card. Use **Activity** to follow the job, then return to **Listen** when it says **Ready to play**.
+Choose **Import chapter** for pasted text, TXT, PDF or a chapter link. For EPUB, choose it once to list the chapters, then import your selection. The chapter appears under **Listen → Library**. Choose **Generate audio** on its card. Use **Activity** to follow the job, then return to **Listen** when it says **Ready to play**.
 
 Make one recording per chapter. If a source is too long, paste or upload it in smaller sections. A generation accepts up to 100,000 characters after processing and can produce up to one hour of audio.
 
@@ -60,10 +61,11 @@ ChapterCast reads supported page text, including headings, lists, quotes, callou
 
 ## Choose a voice and manage recordings
 
-- **Voice and narration speed.** Under **Import → Voice & narration settings**, choose a British English voice and a narration speed from 0.5× to 2×. Use **Generate preview** to hear a short sample. The selection applies to the next recording you create, including from Notion.
-- **Progress and cancellation.** **Activity** shows the queue and progress. At 100% synthesis the computer may still be encoding and checking the audio. You can close the page while a job runs. To stop it, find the job under **Activity** and choose **Cancel first**.
+- **Voice and narration speed.** Open **Default voice** to choose a voice and narration speed from 0.5× to 2×. Use **Generate voice sample** to hear a short preview. The selection applies to the next recording, including from Notion.
+- **Progress and cancellation.** **Activity** shows the queue and progress. At 100% synthesis the computer may still be encoding and checking the audio. You can close the page while a job runs. To stop it, find the job under **Activity** and choose **Cancel narration**.
 - **Try another voice or speed.** Change the narration settings, then choose **Generate audio** on the chapter again. The previous recording stays available while the new one runs and if the new job fails.
-- **Find or remove an older recording.** Open **Manage … generations** on the chapter card to play, download or delete a particular generation. **Delete generation** removes that recording from the server while keeping the chapter text and any other recordings. Files already downloaded to your phone stay there.
+- **Find or remove an older recording.** Open **Recordings** on the chapter card to play, download or delete an older recording. **Delete** removes the selected recording from the server. The saved text, other recordings and files already downloaded stay available.
+- **Remove an entire chapter.** In **Listen → Library**, open **Chapter options**, **History** or **Recordings** on the chapter, then choose **Remove chapter** and confirm. This deletes the saved text and recordings used only by that chapter. Shared recordings and files already downloaded stay available.
 
 ## Play and resume
 
@@ -91,7 +93,7 @@ The home screen app can cache its interface. To view the library, import, genera
 | The phone can’t connect | Confirm Tailscale is connected to the correct network, both the ChapterCast and Serve processes are running and the computer is awake. Copy the full HTTPS address from Serve, including its port, then use **Help → Check connection** if the interface opens. |
 | The phone shows `Invalid host header` | Restart ChapterCast with `CHAPTERCAST_TRUSTED_HOSTS` set to the exact MagicDNS hostname. Leave out the scheme, port and path. |
 | The home screen option is missing | Open the HTTPS address directly in Safari or Chrome, outside any in-app browser. A browser bookmark or shortcut still gives you access. |
-| Narration is unavailable or the queue doesn’t move | Check **Activity** on the computer. Start with `--extra tts`, finish the [Kokoro setup](INSTALL.md#1-install-on-the-computer) and check `ffmpeg` and `ffprobe`. Use one running ChapterCast instance per data folder. Wait for other queued recordings to finish. |
+| Narration is unavailable or the queue doesn’t move | Open **Activity → Set up narration** on the computer running ChapterCast. Check that `ffmpeg` and `ffprobe` are installed. Use one ChapterCast instance per data folder and wait for earlier recordings to finish. |
 | A Notion page can’t be read | Check that the internal connection has **Read content**, the page has been shared with it, and the host has the token. Copy the page’s workspace link again. |
 | A PDF or fanfiction link won’t import | For a PDF, try selecting and copying a line first. Use OCR for scans, or paste the text. If FanFiction.net blocks the link, use pasted text or upload a file. |
 | Playback stops when you lock the phone or leave the network | Download the M4A first and play the saved copy from your phone’s audio player. |

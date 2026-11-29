@@ -6,6 +6,7 @@ second process. Process death releases the lock before recovery can begin.
 """
 
 from contextlib import contextmanager
+import json
 import fcntl
 import os
 from pathlib import Path
@@ -19,7 +20,7 @@ from uuid import uuid4
 
 from chaptercast.audio_validation import validate_chunk, validate_output
 from chaptercast.database import connect
-from chaptercast.jobs import GenerationSettings, JobStore
+from chaptercast.jobs import GenerationSettings, JobStore, KOKORO_VOICES, PIPER_VOICE
 
 
 class Backend(Protocol):
@@ -49,13 +50,40 @@ class Interrupted(Exception):
 
 class Worker:
     def __init__(self, store: JobStore, backend: Backend | None):
-        self.store, self.backend = store, backend
+        self.store = store
+        self._legacy_backend = backend
+        self._models = {}
         self.owner = uuid4().hex
         self._lock = None
         self._thread = None
         self._stop = threading.Event()
         self._guard = threading.Lock()
         self.last_error = None
+
+    @property
+    def backend(self):
+        return self._legacy_backend or next(iter(self._models.copy().values()), None)
+
+    @property
+    def voice_ids(self):
+        models = self._models.copy()
+        voices = list(KOKORO_VOICES) if self._legacy_backend is not None or "kokoro" in models else []
+        if "piper" in models:
+            voices.append(PIPER_VOICE)
+        return voices
+
+    def install_model(self, name, backend):
+        with self._guard:
+            self._models.setdefault(name, backend)
+
+    def _job_backend(self, job):
+        try:
+            voice = json.loads(job["settings_json"]).get("voice")
+        except (ValueError, TypeError, AttributeError):
+            return self.backend  # Preserve the existing failure path for corrupted jobs.
+        if voice == PIPER_VOICE:
+            return self._models.get("piper")
+        return self._legacy_backend or self._models.get("kokoro")
 
     @property
     def owns_lock(self) -> bool:
@@ -109,9 +137,10 @@ class Worker:
             self._release()
 
     def _close_backend(self):
-        close = getattr(self.backend, "close", None)
-        if close is not None:
-            close()
+        for backend in (self._legacy_backend, *self._models.copy().values()):
+            close = getattr(backend, "close", None)
+            if close is not None:
+                close()
 
     def run_once(self) -> bool:
         """Bounded synchronous foreground helper, also protected by the process lock."""
@@ -207,8 +236,11 @@ class Worker:
             return False
         with self._db() as db:
             db.execute("BEGIN IMMEDIATE")
-            job = db.execute("SELECT * FROM jobs WHERE status = 'queued' ORDER BY id LIMIT 1").fetchone()
-            if job is None:
+            for job in db.execute("SELECT * FROM jobs WHERE status = 'queued' ORDER BY id"):
+                backend = self._job_backend(job)
+                if backend is not None:
+                    break
+            else:
                 return False
             identifier = job["id"]
             db.execute("""UPDATE jobs SET status = 'running', owner = ?,
@@ -234,7 +266,7 @@ class Worker:
                 else:
                     part = work / f"{chunk['position']:04d}.part"
                     budget = min(self.store.limits.chunk_bytes, self.store.limits.job_bytes - self._bytes(identifier))
-                    self.backend.synthesize(chunk["text"], settings, part, check, max_bytes=budget)
+                    backend.synthesize(chunk["text"], settings, part, check, max_bytes=budget)
                     check()
                     info = validate_chunk(part, budget)
                     durable_file(part)
@@ -259,7 +291,7 @@ class Worker:
             bundle.mkdir(mode=0o700, exist_ok=True)
             destinations = {format: bundle / f"chapter.{format}" for format in settings.formats}
             budget = self.store.limits.job_bytes - self._bytes(identifier)
-            self.backend.encode(paths, settings, destinations, check, max_bytes=budget)
+            backend.encode(paths, settings, destinations, check, max_bytes=budget)
             check()
             if self._bytes(identifier) > self.store.limits.job_bytes or set(bundle.iterdir()) != set(destinations.values()):
                 raise ValueError("artifact quota or unexpected output")

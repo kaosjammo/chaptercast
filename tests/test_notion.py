@@ -153,6 +153,9 @@ def test_notion_requests_use_only_the_official_api_without_redirects(monkeypatch
             api.get(path)
         assert caught.value.code == code
         assert TOKEN not in caught.value.message
+        if code == "notion_page_access":
+            assert "More → Add connections" in caught.value.message
+            assert "Select your ChapterCast connection" in caught.value.message
     else:
         assert api.get(path) == page_response()
     assert calls == [path] * len(statuses)
@@ -241,7 +244,7 @@ def test_one_request_saves_and_queues_without_duplicates_or_partial_imports(tmp_
         assert results[0]["chapter"]["id"] != result["chapter"]["id"]
 
         store.limits = replace(store.limits, max_active=2)
-        with pytest.raises(JobFailure, match="active job quota"):
+        with pytest.raises(JobFailure, match="Your request wasn’t queued"):
             store.enqueue_notion(replace(chapter, text="Another revision."), LINK, GenerationSettings())
         assert client.get("/api/library").json()["total"] == 2
         assert len(list((tmp_path / "uploads").iterdir())) == 2

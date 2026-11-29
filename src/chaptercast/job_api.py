@@ -18,11 +18,12 @@ async def preview(request: Request):
         data = json.loads(raw)
         if not isinstance(data, dict) or set(data) - {"voice", "speed", "formats"}:
             raise ValueError("fields")
+        data.setdefault("voice", next(iter(request.app.state.worker.voice_ids), "bf_emma"))
         settings = GenerationSettings(**data)
     except (ValueError, TypeError, UnicodeError, RecursionError) as exc:
         raise JobFailure("invalid_input", "Provide supported preview settings.") from exc
-    if request.app.state.worker.backend is None:
-        raise JobFailure("backend_unavailable", "Install the tts extra and run chaptercast-models locally first.", 503)
+    if settings.voice not in request.app.state.worker.voice_ids:
+        raise JobFailure("backend_unavailable", "Set up the model for this voice in ChapterCast first.", 503)
     return await run_in_threadpool(request.app.state.jobs.preview, settings)
 
 
@@ -33,9 +34,14 @@ async def enqueue(request: Request):
         data = json.loads(raw)
         if not isinstance(data, dict) or set(data) - {"chapter_id", "voice", "speed", "formats"} or "chapter_id" not in data:
             raise ValueError("fields")
-        settings = GenerationSettings(**{k: v for k, v in data.items() if k != "chapter_id"})
+        options = {k: v for k, v in data.items() if k != "chapter_id"}
+        options.setdefault("voice", next(iter(request.app.state.worker.voice_ids), "bf_emma"))
+        settings = GenerationSettings(**options)
     except (ValueError, TypeError, UnicodeError, RecursionError) as exc:
         raise JobFailure("invalid_input", "Provide a chapter_id and supported generation settings.") from exc
+    voices = request.app.state.worker.voice_ids
+    if voices and settings.voice not in voices:
+        raise JobFailure("backend_unavailable", "Set up the model for this voice in ChapterCast first.", 503)
     return await run_in_threadpool(request.app.state.jobs.enqueue, data["chapter_id"], settings)
 
 

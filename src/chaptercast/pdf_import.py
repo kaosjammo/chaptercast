@@ -80,7 +80,7 @@ def _extract(data: bytes, pdftotext: str, pdfimages: str) -> str:
         raw = _convert(source, pdftotext, ["-enc", "UTF-8", "-eol", "unix", "-", "-"], deadline)
         pages = [page.strip() for page in raw.decode("utf-8").removesuffix("\f").split("\f")]
         if not any(pages):
-            raise ImportFailure("pdf_no_text", "This PDF has no selectable text. Run OCR on the scan or paste the text instead.")
+            raise ImportFailure("pdf_no_text", "This PDF has no selectable text. Use text recognition on the scan or paste the chapter instead.")
 
         blank = {number for number, page in enumerate(pages, 1) if not page}
         if blank:
@@ -91,7 +91,7 @@ def _extract(data: bytes, pdftotext: str, pdfimages: str) -> str:
                 if len(scans) > 8:
                     numbers += ", …"
                 label, verb = ("page", "has") if len(scans) == 1 else ("pages", "have")
-                raise ImportFailure("pdf_needs_ocr", f"PDF {label} {numbers} {verb} images with no selectable text. Run OCR on the PDF or paste the text instead.")
+                raise ImportFailure("pdf_needs_ocr", f"PDF {label} {numbers} {verb} images with no selectable text. Use text recognition on those pages or paste the chapter instead.")
         return "\n\n".join(page for page in pages if page)
 
 

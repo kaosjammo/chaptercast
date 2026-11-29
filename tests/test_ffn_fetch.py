@@ -5,7 +5,7 @@ import ssl
 
 import pytest
 
-from chaptercast import ffn
+from chaptercast import chapter_html, ffn
 from chaptercast.imports import ImportFailure
 
 URL = "https://www.fanfiction.net/s/1/1/Original-Fixture"
@@ -145,7 +145,7 @@ def test_timeout_is_explicit_and_connection_closed(transport):
 def test_overall_deadline_interrupts_stream_even_with_small_blocks(monkeypatch, transport):
     calls, replies, _ = transport
     clock = [0.0]
-    monkeypatch.setattr(ffn.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(chapter_html.time, "monotonic", lambda: clock[0])
     class SlowResponse(Response):
         def read1(self, size):
             clock[0] += ffn.FETCH_SECONDS + 1
