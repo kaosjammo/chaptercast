@@ -236,3 +236,24 @@ def test_pinned_response_transport(monkeypatch, mime):
     Response.status = 302
     with pytest.raises(ImportFailure):
         mcp.call("test-value", "notion-list-pages", {"source": "recent"})
+
+
+@pytest.mark.parametrize("property_text", [
+    "Notes <content> Keep this private", "<content>Other notes</content>",
+    "Notes </content> not for narration",
+])
+def test_never_narrate_property_markup(property_text):
+    text = (f'<page url="{URL}"><properties>{property_text}</properties>'
+            '<content>Only the story.</content></page>')
+    with pytest.raises(ImportFailure):
+        mcp.chapter({"text": text}, PAGE, 1000)
+
+
+def test_native_origin_required_for_page_requests(client, issuer):
+    finish(client, begin(client))
+    del client.headers["origin"]
+    for endpoint, body in [("/api/import/notion/search", {}), ("/api/import/notion/search", {"query": "story"}),
+                           ("/api/import/notion", {"url": URL})]:
+        assert client.post(endpoint, json=body).status_code == 403
+        response = client.post(endpoint, json=body, headers={"Origin": ORIGIN})
+        assert response.status_code in (200, 202)

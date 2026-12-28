@@ -67,6 +67,7 @@ class Server(val origin: String) {
             connection.useCaches = false
             if (body != null) {
                 connection.requestMethod = "POST"
+                connection.setRequestProperty("Origin", origin)
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.outputStream.use { it.write(body.toString().toByteArray()) }

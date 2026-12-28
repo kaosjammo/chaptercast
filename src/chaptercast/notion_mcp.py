@@ -131,16 +131,25 @@ def pages(payload: dict) -> dict:
 def chapter(payload: dict, identifier: UUID, limit: int):
     """Extract only the page body, excluding ancestry, properties and embedded files."""
     text = payload.get("text")
-    if not isinstance(text, str) or (payload.get("metadata") or {}).get("type", "page") != "page":
+    metadata = payload.get("metadata") or {}
+    if (not isinstance(text, str) or not isinstance(metadata, dict)
+            or metadata.get("type", "page") != "page" or not isinstance(payload.get("title", ""), (str, type(None)))):
         raise response_error()
-    if payload.get("url") and page_id(payload["url"]) != identifier:
+    if payload.get("url") and (not isinstance(payload["url"], str) or page_id(payload["url"]) != identifier):
         raise response_error()
     if payload.get("truncated") or payload.get("unknown_block_count") or "<unknown " in text:
         raise page_limit()
-    if "<content>" in text and "</content>" in text:
-        text = text.split("<content>", 1)[1].rsplit("</content>", 1)[0]
-    elif "<page " in text or "<properties>" in text or "<database " in text:
-        raise ImportFailure("notion_empty", "Choose a Notion page with readable text.")
+    # A property can itself contain markup. Only accept one complete content
+    # element belonging directly to the outer page, never a nested lookalike.
+    if re.search(r"</?(?:content|page|properties|ancestor-path|database)\b", text, re.I):
+        document = BeautifulSoup(text, "html.parser")
+        wrappers = document.find_all("page", recursive=False)
+        bodies = document.find_all("content")
+        if (len(wrappers) != 1 or len(bodies) != 1 or bodies[0].parent is not wrappers[0]
+                or len(re.findall(r"</content\s*>", text, re.I)) != 1
+                or bodies[0].find(["properties", "ancestor-path"]) is not None):
+            raise ImportFailure("notion_empty", "Couldn’t isolate this page’s text. Try sharing the passage instead.")
+        text = bodies[0].decode_contents()
     # Notion enhanced Markdown uses XML-like blocks and inline Markdown.
     text = re.sub(r"(?ms)^[ \t]*```.*?^[ \t]*```[^\n]*", "", text)
     text = re.sub(r"(!?)\[([^\]\n]*)\]\([^()\n]*\)", lambda m: "" if m[1] else m[2], text)

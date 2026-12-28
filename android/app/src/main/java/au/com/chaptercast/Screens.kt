@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material3.*
@@ -322,7 +323,7 @@ private fun Notion(m: ListeningModel) {
                 if (m.supportsSignIn) {
                     Text("Choose your workspace in the browser, then return here to find a page.", color = muted)
                     Button(::openConnection, Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 52.dp)) {
-                        Icon(Icons.Rounded.OpenInNew, null)
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null)
                         Spacer(Modifier.width(10.dp))
                         Text("Connect to Notion")
                     }

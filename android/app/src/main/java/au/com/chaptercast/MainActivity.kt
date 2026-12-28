@@ -128,8 +128,12 @@ class ListeningModel(app: Application) : AndroidViewModel(app) {
             notionConfigured = null
             checkingNotion = false
             supportsSignIn = false
-            query = ""
-            selection = Selection("", "")
+            // A first-launch share belongs to the server the user is setting up.
+            // Never carry that draft across a switch between existing servers.
+            if (origin.isNotBlank()) {
+                query = ""
+                selection = Selection("", "")
+            }
             controller?.stop()
             controller?.clearMediaItems()
             timer(0)
