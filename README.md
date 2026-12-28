@@ -4,6 +4,7 @@ A private chapter-to-audiobook tool. Send a Notion page, text or a supported cha
 
 ## Get started
 
+- **Using Android?** Open **Help** on your private server for the native app if the host has supplied it. See the [Android guide](android/README.md) for building and installing the Kotlin app.
 - **Setting up ChapterCast for the first time?** Follow the [installation guide](docs/INSTALL.md) to start it on a Linux computer and connect your phone privately.
 - **Already have a private ChapterCast link?** [Add ChapterCast to your iPhone or Android home screen](docs/USER-GUIDE.md#add-chaptercast-to-your-phone).
 - **Ready to listen?** The [user guide](docs/USER-GUIDE.md) covers imports, voice settings, playback and offline downloads.

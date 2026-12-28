@@ -292,7 +292,7 @@ progress { height: .55rem; margin-top: .35rem; accent-color: var(--primary); }
 #notion-disclosure .notion-chevron { margin-inline-start: auto; }
 #notion-disclosure[aria-expanded="true"] .notion-chevron { transform: rotate(180deg); }
 .notion-entry-actions { position: relative; display: grid; gap: .4rem; }
-.first-use-heading, .notion-entry-actions .composer-art { display: none; }
+.first-use-heading { display: none; }
 .notion-entry[data-first-use] {
   --notion-block-inset: .75rem;
   --notion-inline-inset: var(--notion-block-inset);
@@ -413,73 +413,6 @@ body[data-offline] #notion-submit {
   grid-column: 1 / -1;
   accent-color: var(--honey);
 }
-.composer-art {
-  position: absolute;
-  inset: .35rem .45rem auto auto;
-  width: clamp(5rem, 27vw, 8rem);
-  aspect-ratio: 1.28;
-  color: #bd9b66;
-  pointer-events: none;
-}
-.art-orbit {
-  position: absolute;
-  inset: -22% -10%;
-  border-radius: 50%;
-  background: repeating-radial-gradient(circle, transparent 0 13%, #a8c6ae24 13.2% 13.7%, transparent 14% 19%);
-  mask-image: radial-gradient(ellipse, #000 28%, transparent 73%);
-}
-.art-book {
-  position: absolute;
-  top: 44%;
-  left: 45%;
-  display: flex;
-  width: 56%;
-  height: 47%;
-  transform: translate(-50%, -50%) rotate(-11deg);
-  filter: drop-shadow(.1rem .35rem .45rem #0a211a70);
-}
-.art-page {
-  display: block;
-  width: 50%;
-  height: 100%;
-  border: 1px solid #e4b979;
-  background:
-    linear-gradient(90deg, #dfb17045, transparent),
-    repeating-linear-gradient(to bottom, transparent 0 19%, #f1ca8859 19% 21%, transparent 22% 30%),
-    #225141;
-  background-clip: padding-box, content-box, padding-box;
-  padding: 10% 7%;
-}
-.art-page-left {
-  border-radius: 16% 9% 0 7%;
-  transform: skewY(9deg);
-  box-shadow: -.15rem .2rem #ce9c56, -.3rem .35rem #3c6956;
-}
-.art-page-right {
-  border-radius: 9% 16% 7% 0;
-  transform: skewY(-9deg);
-  box-shadow: .15rem .2rem #ce9c56, .3rem .35rem #3c6956;
-}
-.art-wave {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6%;
-  position: absolute;
-  inset: 57% 4% 1% 45%;
-  padding-inline: 6%;
-  border: 1px solid #8fb39d;
-  border-radius: 30% 12% 28% 12% / 35% 26% 36% 32%;
-  background: #285846;
-  color: #f3ca8a;
-  transform: rotate(-7deg);
-  box-shadow: 0 .28rem .6rem #0a211a55;
-}
-.art-wave i { width: 8%; height: 34%; border-radius: 1rem; background: currentColor; }
-.art-wave i:nth-child(2), .art-wave i:nth-child(6) { height: 53%; }
-.art-wave i:nth-child(3), .art-wave i:nth-child(5) { height: 74%; }
-.art-wave i:nth-child(4) { height: 40%; }
-
 .library { margin-top: clamp(1.3rem, 4vw, 2.4rem); }
 .section-heading {
   display: grid;
@@ -1232,12 +1165,6 @@ dialog::backdrop { background: #141f1bb5; }
     min-height: 4rem;
     padding: .5rem .65rem;
   }
-  .notion-entry[data-first-use] .notion-entry-actions .composer-art {
-    display: block;
-    inset: 50% 2% auto auto;
-    width: min(31%, 19rem);
-    transform: translateY(-50%);
-  }
   .view-heading { margin: .65rem 0 1.45rem; }
   #queue-list > li { grid-template-columns: minmax(0, 1fr) auto; }
   #queue-list .job-controls { justify-content: end; }
@@ -1713,4 +1640,66 @@ dialog::backdrop { background: #141f1bb5; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
+}
+
+/* Shared coastal artwork and Notion page picker */
+.coast { display: none; }
+.notion-entry[data-first-use] { background: #133d38; border-radius: 1.4rem; }
+.notion-entry[data-first-use] #import-first-use { background: #ffdaa4; border-color: #ffdaa4; }
+.notion-entry[data-first-use] #import-first-use:hover { background: #ffe5bf; }
+.notion-entry[data-first-use] .first-use-formats { color: #48432d; }
+.notion-entry[data-first-use] .coast {
+  display: block;
+  grid-row: 1;
+  width: calc(100% + 2 * var(--notion-block-inset));
+  height: clamp(8rem, 45cqw, 20rem);
+  margin: calc(-1 * var(--notion-block-inset)) calc(-1 * var(--notion-block-inset)) .5rem;
+}
+@container chaptercast (min-width: 48rem) {
+  .notion-entry[data-first-use] .coast {
+    position: absolute; grid-row: auto; inset: 0 0 0 auto; width: 32%; height: 100%; margin: 0;
+  }
+}
+@media (max-height: 38rem) { .notion-entry[data-first-use] .coast { display: none; } }
+#page-picker { margin-top: .65rem; color: #fffdf5; }
+#page-picker summary {
+  width: fit-content; padding-block: .6rem; min-height: 44px;
+  cursor: pointer; color: #ffdaa4; font-weight: 650;
+}
+#page-search, #page-results > div {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .6rem;
+}
+#page-query { width: 100%; min-width: 0; background: #fffdf5; color: #133d38; }
+#page-query::placeholder { color: #52665f; }
+#page-picker button { background: #d9eae0; color: #133d38; }
+#page-picker button:hover { background: #ffdaa4; }
+#page-results > div { padding-block: .55rem; border-bottom: 1px solid #52756d; overflow-wrap: anywhere; }
+#page-results small { display: block; color: #c5dbd3; }
+#page-feedback:not(:empty), #more-pages { margin-top: .6rem; }
+@container chaptercast (max-width: 24rem) {
+  #page-search, #page-results > div { grid-template-columns: minmax(0, 1fr); }
+}
+#view-library .library .section-heading { align-items: center; }
+#view-library #library-list > li {
+  border-radius: 1rem;
+  padding-block: .95rem;
+  border-color: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+#library-list h3 { line-height: 1.25; }
+#library-list .actions button, #notion-submit, #page-picker button, .player #player-toggle { border-radius: 2rem; }
+#page-picker summary::before { content: "+ "; }
+#page-picker[open] summary::before { content: "− "; }
+#page-picker summary { list-style: none; }
+@container chaptercast (width >= 48rem) {
+  .notion-entry:not([data-first-use]) .notion-entry-actions {
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    background: var(--pine); color: #fffdf5; border-radius: 1.2rem; padding: 1.25rem 1.5rem;
+  }
+  .notion-entry:not([data-first-use]) .notion-entry-actions::before {
+    content: "Your listening shelf"; font: 1.8rem/1.15 var(--serif); letter-spacing: -.03em;
+  }
+  .notion-entry:not([data-first-use]) #notion-disclosure {
+    width: auto; border: 0; background: #ffdaa4; color: #133d38; border-radius: 2rem;
+  }
+  .notion-entry:not([data-first-use]) #notion-disclosure:hover { background: #ffe5bf; }
 }

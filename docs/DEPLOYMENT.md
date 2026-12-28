@@ -223,8 +223,12 @@ narrate and use **••• → Add connections** to grant the connection access
 On the ChapterCast desktop, use your secret manager to place the connection
 token on one line in `$DATA_DIR/notion-token`, owned by the service user with
 mode `0600`. Keep the file out of shared folders and Git. ChapterCast reads
-it on each import, so adding or replacing the token takes effect immediately.
-The browser receives no token, and ChapterCast sends it only to Notion’s API.
+it on each search or import, so adding or replacing the token takes effect immediately.
+The token stays off the phone and browser. ChapterCast sends it only to Notion’s API.
+Anyone who can reach this service can search the connected pages and request audio.
+Restrict the Tailscale route to trusted listeners before connecting private material.
+Search uses page titles and returns up to 20 results at a time. A direct page link
+also works when the page has not appeared in search yet.
 
 To qualify the connection, use a short private test page with original text.
 Copy its link from Notion and use **Create audio** on the private ChapterCast
