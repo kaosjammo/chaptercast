@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from chaptercast import ao3, ffn, notion
+from chaptercast import ao3, ffn, notion, notion_auth
 from chaptercast.database import connect, insert_chapter
 from chaptercast.imports import (
     Chapter, ImportFailure, MAX_TEXT_BYTES, MAX_UPLOAD_BYTES,
@@ -286,10 +286,14 @@ async def narrate_notion(request: Request):
         raise JobFailure("invalid_settings", "Select a supported voice and narration speed.") from exc
 
     def submit_notion():
-        token = notion.read_token(app.settings.data_dir / "notion-token")
+        connection = notion_auth.owner(request) if app.settings.notion_origin else None
+        if not connection:
+            token = notion.read_token(app.settings.data_dir / "notion-token")
         if settings.voice not in app.worker.voice_ids:
             raise JobFailure("backend_unavailable", "Set up the model for this voice in ChapterCast first.", 503)
-        chapter = notion.NotionPage(token, app.jobs.limits.max_characters).chapter(identifier)
+        limit = app.jobs.limits.max_characters
+        chapter = (connection.chapter(identifier, limit) if connection
+                   else notion.NotionPage(token, limit).chapter(identifier))
         return app.jobs.enqueue_snapshot(chapter, f"https://www.notion.so/{identifier.hex}", settings)
 
     return await run_in_threadpool(submit_notion)
@@ -300,11 +304,14 @@ async def find_notion_pages(request: Request):
     data = await payload(request, 8192)
     query = field(data, "query", "").strip()
     cursor = field(data, "cursor", "")
-    if len(query) > 200 or len(cursor) > 256 or set(data) - {"query", "cursor"}:
+    cursor_limit = 2048 if request.app.state.settings.notion_origin else 256
+    if len(query) > 200 or len(cursor) > cursor_limit or set(data) - {"query", "cursor"}:
         raise ImportFailure("invalid_input", "Search by page title using up to 200 characters.")
     app = request.app.state
 
     def search():
+        if app.settings.notion_origin:
+            return notion_auth.owner(request).search(query, cursor)
         token = notion.read_token(app.settings.data_dir / "notion-token")
         return notion.NotionPage(token, app.jobs.limits.max_characters).search(query, cursor)
 
@@ -314,6 +321,10 @@ async def find_notion_pages(request: Request):
 @router.get("/notion/status")
 def notion_status(request: Request):
     """Report local configuration only. A search verifies actual access."""
+    if request.app.state.settings.notion_origin:
+        connection = request.app.state.notion
+        allowed = connection.allowed(request)
+        return {"configured": allowed and connection.connected(), "oauth": allowed}
     try:
         notion.read_token(request.app.state.settings.data_dir / "notion-token")
     except ImportFailure:

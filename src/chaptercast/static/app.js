@@ -1278,6 +1278,47 @@ let notionSelection = null;
 let libraryHasChapters;
 let keepFirstUse = false;
 
+// Only the authorised Tailscale owner sees the browser sign-in action.
+{
+  const connect = document.getElementById("notion-connect");
+  const picker = document.getElementById("page-picker");
+  let check = 0;
+  async function updateConnection() {
+    const attempt = ++check;
+    try {
+      const response = await fetch("/api/import/notion/status", {cache: "no-store", redirect: "error"});
+      if (!response.ok) return;
+      const state = await response.json();
+      if (attempt !== check) return;
+      const oauth = state.oauth === true;
+      const waiting = oauth && !state.configured;
+      const moveFocus = waiting && (notionForm.contains(document.activeElement) || picker.contains(document.activeElement));
+      connect.hidden = !oauth;
+      connect.textContent = state.configured ? "Manage Notion connection" : "Connect to Notion";
+      connect.classList.toggle("connected", Boolean(state.configured));
+      document.getElementById("notion-access-hint").hidden = oauth;
+      notionForm.hidden = waiting;
+      picker.hidden = waiting;
+      if (waiting) {
+        picker.open = false;
+        document.getElementById("page-query").value = "";
+        document.getElementById("page-query").dispatchEvent(new Event("input"));
+      }
+      if (moveFocus) connect.focus();
+    } catch {
+      // Preserve the last known state during a network interruption.
+    }
+  }
+  window.addEventListener("pageshow", updateConnection);
+  notionDisclosure.addEventListener("click", () => {
+    if (!notionComposer.hidden) {
+      if (notionForm.hidden) connect.focus();
+      updateConnection();
+    }
+  });
+  window.addEventListener("focus", () => { if (!notionComposer.hidden) updateConnection(); });
+}
+
 function setNotionExpanded(expanded) {
   notionDisclosure.setAttribute("aria-expanded", String(expanded));
   syncNotionDisclosure();

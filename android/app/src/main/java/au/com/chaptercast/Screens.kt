@@ -261,6 +261,15 @@ private fun RecordingRow(m: ListeningModel, book: Recording) {
 @Composable
 private fun Notion(m: ListeningModel) {
     val focus = LocalFocusManager.current
+    val context = LocalContext.current
+    fun openConnection() {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(m.origin + "/notion/connect"))
+        try {
+            context.startActivity(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            m.submissionError = "Open ChapterCast in a browser to connect to Notion."
+        }
+    }
     val link = m.query.trim().startsWith("https://")
     val canCreate = !m.submitting && m.voice.isNotEmpty() && m.connectionError == null
     LaunchedEffect(m.origin, m.textMode, m.connectionError) {
@@ -310,16 +319,27 @@ private fun Notion(m: ListeningModel) {
         }
         if (m.notionConfigured == false) {
             item {
-                Text("Notion isn’t connected on the server yet. You can still share selected text from a page or paste it here.",
-                    color = muted)
+                if (m.supportsSignIn) {
+                    Text("Choose your workspace in the browser, then return here to find a page.", color = muted)
+                    Button(::openConnection, Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 52.dp)) {
+                        Icon(Icons.Rounded.OpenInNew, null)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Connect to Notion")
+                    }
+                } else {
+                    Text("Notion isn’t connected. You can still share selected text or paste it here.", color = muted)
+                }
                 if (link) Text("Your page link is ready for when you connect.", Modifier.padding(top = 8.dp))
-                Button({ m.textMode = true }, Modifier.padding(top = 12.dp)) { Text("Use shared text") }
+                TextButton({ m.textMode = true }, Modifier.padding(top = 8.dp)) { Text("Use shared text") }
                 TextButton({ m.checkNotion() }, enabled = !m.checkingNotion) { Text("Check connection") }
             }
             return@LazyColumn
         }
         item {
-            Text("Search pages shared with ChapterCast or paste a page link.", color = muted)
+            if (m.supportsSignIn) {
+                TextButton(::openConnection) { Text("Manage Notion connection") }
+            }
+            Text("Search your workspace or paste a Notion page link.", color = muted)
             OutlinedTextField(m.query, { m.editQuery(it.take(2048)) }, singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp), shape = RoundedCornerShape(16.dp),
                 label = { Text("Page title or link") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
@@ -346,7 +366,8 @@ private fun Notion(m: ListeningModel) {
             Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(page.title, fontWeight = FontWeight.SemiBold)
-                    Text("${page.edited} · …${page.url.takeLast(6)}", fontSize = 13.sp, color = muted)
+                    Text(listOf(page.edited, "…${page.url.takeLast(6)}").filter { it.isNotBlank() }.joinToString(" · "),
+                        fontSize = 13.sp, color = muted)
                 }
                 FilledTonalButton({ m.generate(page.url) }, enabled = canCreate, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text("Create audio")

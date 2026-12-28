@@ -32,6 +32,7 @@ data class Selection(val text: String, val title: String) {
 }
 
 data class Page(val title: String, val url: String, val edited: String)
+data class ConnectionStatus(val connected: Boolean, val oauth: Boolean)
 data class Search(val pages: List<Page>, val cursor: String?)
 data class Recording(val chapter: Long, val id: Long, val title: String, val voice: String,
                      val state: String, val progress: Double, val format: String?, val duration: Long) {
@@ -102,7 +103,9 @@ class Server(val origin: String) {
         return Shelf(books, activity, List(voices.length()) { voices.getString(it) }, offset, result.getInt("total"), restored)
     }
 
-    suspend fun notionConfigured() = request("/api/import/notion/status").getBoolean("configured")
+    suspend fun notionStatus() = request("/api/import/notion/status").let {
+        ConnectionStatus(it.getBoolean("configured"), it.optBoolean("oauth"))
+    }
 
     suspend fun search(query: String, cursor: String?): Search {
         val result = request("/api/import/notion/search", JSONObject().put("query", query).put("cursor", cursor))

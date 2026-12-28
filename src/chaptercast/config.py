@@ -6,6 +6,7 @@ import os
 import re
 from pathlib import Path
 from typing import Mapping
+from urllib.parse import urlsplit
 
 
 @dataclass(frozen=True)
@@ -15,6 +16,8 @@ class Settings:
     data_dir: Path = field(default_factory=lambda: Path(".runtime"))
     inference_threads: int = 4
     trusted_hosts: tuple[str, ...] = ()
+    notion_origin: str = ""
+    notion_owner: str = ""
 
     def __post_init__(self) -> None:
         try:
@@ -33,6 +36,12 @@ class Settings:
             for host in self.trusted_hosts
         ):
             raise ValueError("trusted hosts must be exact lowercase hostnames without ports or wildcards")
+        if self.notion_origin or self.notion_owner:
+            url = urlsplit(self.notion_origin)
+            if (not self.notion_owner or not url.hostname or not url.hostname.endswith(".ts.net")
+                    or url.hostname not in self.trusted_hosts or url.port == 0
+                    or self.notion_origin != f"https://{url.hostname}" + (f":{url.port}" if url.port else "")):
+                raise ValueError("Notion sign-in requires a trusted Tailscale HTTPS origin and owner login")
         object.__setattr__(self, "data_dir", Path(self.data_dir).expanduser().resolve())
 
     @classmethod
@@ -47,5 +56,7 @@ class Settings:
             port=port,
             data_dir=Path(values.get("CHAPTERCAST_DATA_DIR", ".runtime")),
             inference_threads=int(values.get("CHAPTERCAST_INFERENCE_THREADS", "4")),
+            notion_origin=values.get("CHAPTERCAST_NOTION_ORIGIN", ""),
+            notion_owner=values.get("CHAPTERCAST_NOTION_OWNER", ""),
             trusted_hosts=tuple(host.strip() for host in values.get("CHAPTERCAST_TRUSTED_HOSTS", "").split(",") if host.strip()),
         )

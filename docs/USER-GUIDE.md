@@ -64,7 +64,19 @@ Make one recording per chapter. If a source is too long, paste or upload it in s
 
 ## Listen to a Notion page
 
+On a personal server with browser sign-in, open **Notion** on Android or
+**Create from Notion** on the web. Choose **Connect to Notion**, select your
+workspace and approve the request. Return to ChapterCast. Your phone needs
+Tailscale during sign-in and playback. No token needs to be copied.
+
+Notion may offer editing permissions. ChapterCast only reads pages. Other
+people with access to this server can read and play saved chapters. Use
+**Manage Notion connection** to disconnect. Saved recordings stay in the
+library. Large or incomplete pages may need to be split into shorter passages.
+
 Once connected, open **Create from Notion → Find a page in Notion** on the web or **Notion** on Android. Search by title or choose **Recent pages**, then tap **Create audio** beside the page. Only pages available to the connection can be narrated. If a newly shared page is missing from search, try its link directly.
+
+If your server uses an internal Notion connection instead, follow these steps.
 
 1. Ask the person who runs ChapterCast to set up the [read-only Notion connection](DEPLOYMENT.md#connect-notion) and grant it access to the page. If you run ChapterCast yourself, this is a one-time setup for the workspace plus access to the pages you want to read.
 2. In Notion, choose **Share → Copy link** on the page. Use the workspace link that contains the page ID.

@@ -2,8 +2,10 @@
 
 The Kotlin app uses Jetpack Compose and a Media3 playback service. It streams from
 the same private ChapterCast server as the web player. The phone needs Tailscale
-and access to the server's HTTPS port. The server needs the read-only Notion
-connection only when you search for pages or request Notion audio.
+and access to the server's HTTPS port. To connect your workspace, open **Notion → Connect to Notion**, approve
+access in your browser and return to the app. The server keeps the sign-in.
+Selected text works without connecting a workspace. The server also supports
+the original read-only internal connection.
 
 ## Build and install
 

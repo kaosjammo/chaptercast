@@ -1703,3 +1703,14 @@ dialog::backdrop { background: #141f1bb5; }
   }
   .notion-entry:not([data-first-use]) #notion-disclosure:hover { background: #ffe5bf; }
 }
+
+#notion-connect:not([hidden]) {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 3rem; padding: .55rem 1.15rem; margin-block: .6rem;
+  background: #ffe1a8; color: #133d38; border-radius: 1rem;
+  font-weight: 700; text-decoration: none;
+}
+#notion-connect.connected:not([hidden]) {
+  min-height: 2.75rem; background: transparent; color: #d9eae0;
+  padding-inline: 0; text-decoration: underline;
+}

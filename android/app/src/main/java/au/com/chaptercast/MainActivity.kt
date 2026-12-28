@@ -21,6 +21,11 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.*
 
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        if (model.tab == 1 && !model.textMode) model.checkNotion()
+    }
+
     private val model by viewModels<ListeningModel>()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,6 +81,7 @@ class ListeningModel(app: Application) : AndroidViewModel(app) {
     var selection by mutableStateOf(Selection("", ""))
     var textMode by mutableStateOf(false)
     var notionConfigured by mutableStateOf<Boolean?>(null)
+    var supportsSignIn by mutableStateOf(false)
     var checkingNotion by mutableStateOf(false)
     private var statusCheck: Job? = null
     var searchError by mutableStateOf<String?>(null)
@@ -121,6 +127,7 @@ class ListeningModel(app: Application) : AndroidViewModel(app) {
             statusCheck?.cancel()
             notionConfigured = null
             checkingNotion = false
+            supportsSignIn = false
             query = ""
             selection = Selection("", "")
             controller?.stop()
@@ -146,7 +153,6 @@ class ListeningModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun start() {
-        if (tab == 1 && !textMode) checkNotion()
         refresh()
         polling = viewModelScope.launch {
             var ticks = 0
@@ -213,14 +219,21 @@ class ListeningModel(app: Application) : AndroidViewModel(app) {
         searchError = null
         statusCheck = viewModelScope.launch {
             try {
-                val configured = Server(origin).notionConfigured()
+                val status = Server(origin).notionStatus()
                 ensureActive()
+                val configured = status.connected
+                supportsSignIn = status.oauth
                 notionConfigured = configured
-                if (!configured) results = null
+                if (!configured) {
+                    finding?.cancel()
+                    searching = false
+                    results = null
+                }
                 if (configured && query.isBlank() && !textMode && results == null && !searching) search()
             } catch (e: Exception) {
                 ensureActive()
                 notionConfigured = null
+                results = null
                 searchError = message(e)
             } finally {
                 if (isActive) checkingNotion = false

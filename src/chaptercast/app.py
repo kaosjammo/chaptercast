@@ -13,6 +13,7 @@ from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from chaptercast import notion_auth
 from chaptercast.config import Settings
 from chaptercast.database import initialise
 from chaptercast.import_api import router
@@ -53,6 +54,8 @@ def create_app(settings: Settings | None = None, *, backend: Backend | None = No
 
     app = FastAPI(title="ChapterCast", lifespan=lifespan)
     app.state.settings = settings
+    app.state.notion = notion_auth.Connection(settings)
+    app.include_router(notion_auth.router)
     app.include_router(router)
     app.include_router(job_router)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[
@@ -75,7 +78,8 @@ def create_app(settings: Settings | None = None, *, backend: Backend | None = No
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Referrer-Policy"] = "no-referrer"
+        # The owner-only consent form needs a same-origin Origin on its POST.
+        response.headers["Referrer-Policy"] = "same-origin" if request.url.path == "/notion/connect" else "no-referrer"
         return response
 
     def library_response(request, offset, limit, resume_chapter, resume_job, tracked_jobs, search="", locate_chapter=None):

@@ -44,3 +44,4 @@ secrets/
 *.jks
 *.p12
 *.keystore
+notion-oauth.json
