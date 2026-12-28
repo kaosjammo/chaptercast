@@ -215,6 +215,50 @@ authorise another route change, library deletion or a false acceptance claim.
 
 ## Connect Notion
 
+### Browser sign-in through Tailscale Serve
+
+Use this option for a personal server. The service must listen on loopback behind
+[Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve). Serve
+sets the identity headers and forwards the HTTPS scheme and host. Only use this
+configuration on a trusted host. Do not expose the loopback listener or use a
+proxy that accepts client-supplied Tailscale identity headers.
+
+Set the following in the private service environment, using the exact HTTPS
+origin shown by Serve and the owner’s Tailscale login name. Omit a trailing
+slash or default port 443. Restart ChapterCast after changing the environment.
+
+```sh
+CHAPTERCAST_TRUSTED_HOSTS=studio.example.ts.net
+CHAPTERCAST_NOTION_ORIGIN=https://studio.example.ts.net:8448
+CHAPTERCAST_NOTION_OWNER=author@example.com
+```
+
+Open **Connect to Notion** in the private web app or Android app. ChapterCast
+registers the callback at `/notion/callback` using
+[Notion MCP OAuth](https://developers.notion.com/guides/mcp/build-mcp-client).
+Confirm the workspace and approve access in the same browser within ten minutes.
+A browser restart or server restart during sign-in may require another attempt.
+The built-in launcher disables request logging in this mode. If you use a
+different launcher or proxy, exclude callback URLs from logs.
+
+Only that Tailscale identity can connect, search and request Notion pages.
+Notion may grant broader permissions. ChapterCast calls only the recent page
+list, workspace search and page fetch tools. Every listener with access to
+ChapterCast can read saved chapters and listen to their audio. Restrict the
+service to trusted devices. A Tailscale tag does not identify an individual user.
+
+The server keeps one connection in `$DATA_DIR/notion-oauth.json` with mode
+`0600`. Keep this directory private and out of Git and shared folders. Sign-in
+takes precedence over the legacy token and never falls back to it. To switch
+workspaces, choose **Manage Notion connection → Disconnect Notion**. This removes
+the local tokens. Revoke the grant in Notion settings to withdraw authorisation
+at the provider too. Disconnect before changing the owner or address, then move
+the old registration file out of the data directory.
+
+### Read-only internal connection
+
+Leave both Notion environment variables unset to use the original method.
+
 Create a ChapterCast [internal Notion connection](https://developers.notion.com/guides/authorization/overview#internal-connection-auth-flow-set-up)
 for your workspace. Enable only **Read content** and leave comment and user
 information capabilities off. In Notion, open the page or parent you want to
@@ -223,8 +267,12 @@ narrate and use **••• → Add connections** to grant the connection access
 On the ChapterCast desktop, use your secret manager to place the connection
 token on one line in `$DATA_DIR/notion-token`, owned by the service user with
 mode `0600`. Keep the file out of shared folders and Git. ChapterCast reads
-it on each import, so adding or replacing the token takes effect immediately.
-The browser receives no token, and ChapterCast sends it only to Notion’s API.
+it on each search or import, so adding or replacing the token takes effect immediately.
+The token stays off the phone and browser. ChapterCast sends it only to Notion’s API.
+Anyone who can reach this service can search the connected pages and request audio.
+Restrict the Tailscale route to trusted listeners before connecting private material.
+Search uses page titles and returns up to 20 results at a time. A direct page link
+also works when the page has not appeared in search yet.
 
 To qualify the connection, use a short private test page with original text.
 Copy its link from Notion and use **Create audio** on the private ChapterCast

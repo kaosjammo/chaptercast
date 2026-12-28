@@ -196,7 +196,7 @@ class JobStore:
             text = read_chapter_text(self.private_path(chapter["text_path"], "uploads"))
             return self._enqueue(db, chapter_id, text, settings)
 
-    def enqueue_notion(self, chapter: Chapter, source_url: str, settings: GenerationSettings) -> dict:
+    def enqueue_snapshot(self, chapter: Chapter, source_url: str | None, settings: GenerationSettings) -> dict:
         """Reuse an unchanged page, or commit its new snapshot and job together."""
         raw = chapter.text.encode("utf-8")
         created = None
@@ -205,7 +205,7 @@ class JobStore:
                 db.row_factory = sqlite3.Row
                 db.execute("BEGIN IMMEDIATE")
                 for row in db.execute("""SELECT id, text_path FROM chapters
-                        WHERE source_url=? AND title=? ORDER BY id DESC""", (source_url, chapter.title)):
+                        WHERE source_url IS ? AND title=? AND source_filename IS NULL ORDER BY id DESC""", (source_url, chapter.title)):
                     try:
                         with self.private_path(row["text_path"], "uploads").open("rb") as stream:
                             matches = stream.read(len(raw) + 1) == raw

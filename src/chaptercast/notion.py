@@ -1,4 +1,4 @@
-"""Read a single shared Notion page through Notion's fixed, read-only API."""
+"""Find and read shared Notion pages through Notion's fixed, read-only API."""
 
 from http.client import HTTPException
 import json
@@ -85,6 +85,11 @@ def rich_text(parts: list) -> str:
     return "".join(part["plain_text"] for part in parts)
 
 
+def page_title(page: dict) -> str:
+    title = next((rich_text(prop["title"]) for prop in page["properties"].values() if prop["type"] == "title"), "")
+    return " ".join(title.split())[:200] or "Untitled Notion page"
+
+
 class NotionPage:
     def __init__(self, token: str, max_characters: int):
         self.token = token
@@ -97,6 +102,39 @@ class NotionPage:
         self.parts: list[str] = []
 
     def get(self, path: str, query: dict | None = None) -> dict:
+        return self._request(path + (f"?{urlencode(query)}" if query else ""))
+
+    def search(self, query: str, cursor: str) -> dict:
+        body = {
+            "page_size": 20,
+            "filter": {"property": "object", "value": "page"},
+            "sort": {"timestamp": "last_edited_time", "direction": "descending"},
+        }
+        if query:
+            body["query"] = query
+        if cursor:
+            body["start_cursor"] = cursor
+        result = self._request("/v1/search", body)
+        try:
+            if result["object"] != "list" or not isinstance(result["results"], list):
+                raise response_error()
+            pages = []
+            for page in result["results"]:
+                if page["object"] != "page" or page.get("archived") or page.get("in_trash"):
+                    continue
+                identifier = UUID(page["id"])
+                pages.append({"title": page_title(page), "url": f"https://www.notion.so/{identifier.hex}",
+                              "edited": page.get("last_edited_time", "")[:10]})
+            more = result["has_more"]
+            next_cursor = result.get("next_cursor") if more else None
+            if type(more) is not bool or (more and (not isinstance(next_cursor, str)
+                    or not 0 < len(next_cursor) <= 256 or next_cursor == cursor)):
+                raise response_error()
+            return {"pages": pages, "cursor": next_cursor}
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            raise response_error() from exc
+
+    def _request(self, path: str, search_body: dict | None = None) -> dict:
         for attempt in range(2):
             self.requests += 1
             if self.requests > MAX_REQUESTS:
@@ -109,11 +147,16 @@ class NotionPage:
                 try:
                     with interrupt_at(connection, self.deadline):
                         # Only validated IDs enter the request path. Never follow redirects.
-                        connection.request("GET", path + (f"?{urlencode(query)}" if query else ""), headers={
+                        headers = {
                             "Authorization": f"Bearer {self.token}",
                             "Notion-Version": API_VERSION,
                             "Accept": "application/json",
-                        })
+                        }
+                        if search_body is None:
+                            connection.request("GET", path, headers=headers)
+                        else:
+                            headers["Content-Type"] = "application/json"
+                            connection.request("POST", path, body=json.dumps(search_body).encode(), headers=headers)
                         with connection.getresponse() as response:
                             self.remaining()
                             if response.status != 429:
@@ -203,10 +246,10 @@ class NotionPage:
             page = self.get(f"/v1/pages/{identifier}")
             if page["object"] != "page" or UUID(page["id"]) != identifier:
                 raise response_error()
-            title = next((rich_text(prop["title"]) for prop in page["properties"].values() if prop["type"] == "title"), "")
+            title = page_title(page)
             self.children(identifier)
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             raise response_error() from exc
         if not self.parts:
             raise ImportFailure("notion_empty", "This Notion page has no readable text. Try a page with text or headings.")
-        return text_chapter("\n\n".join(self.parts), title=" ".join(title.split())[:200] or "Untitled Notion page")
+        return text_chapter("\n\n".join(self.parts), title=title)

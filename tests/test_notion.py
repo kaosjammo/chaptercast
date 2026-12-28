@@ -238,13 +238,99 @@ def test_one_request_saves_and_queues_without_duplicates_or_partial_imports(tmp_
         store = app.state.jobs
         changed = replace(chapter, text="Updated original fixture text.")
         with ThreadPoolExecutor(max_workers=4) as pool:
-            results = list(pool.map(lambda _: store.enqueue_notion(
+            results = list(pool.map(lambda _: store.enqueue_snapshot(
                 changed, f"https://www.notion.so/{PAGE.hex}", GenerationSettings()), range(4)))
         assert all(retry == results[0] for retry in results)
         assert results[0]["chapter"]["id"] != result["chapter"]["id"]
 
         store.limits = replace(store.limits, max_active=2)
         with pytest.raises(JobFailure, match="Your request wasn’t queued"):
-            store.enqueue_notion(replace(chapter, text="Another revision."), LINK, GenerationSettings())
+            store.enqueue_snapshot(replace(chapter, text="Another revision."), LINK, GenerationSettings())
         assert client.get("/api/library").json()["total"] == 2
         assert len(list((tmp_path / "uploads").iterdir())) == 2
+
+
+def test_page_search_returns_only_shared_page_metadata(tmp_path, monkeypatch):
+    monkeypatch.setattr("chaptercast.worker.Worker.start", lambda self: True)
+    monkeypatch.setattr("chaptercast.worker.Worker.stop", lambda self: None)
+    requests = []
+
+    class Transport:
+        sock = None
+
+        def __init__(self, host, *args, **kwargs):
+            assert host == "api.notion.com"
+
+        def request(self, method, path, *, body, headers):
+            assert (method, path) == ("POST", "/v1/search")
+            assert headers["Authorization"] == f"Bearer {TOKEN}"
+            requests.append(json.loads(body))
+
+        def getresponse(self):
+            page = dict(page_response(), private="sensitive", last_edited_time="2026-11-01T01:23:45Z")
+            response = BytesIO(json.dumps(blocks_response(
+                page, dict(page, in_trash=True), {"object": "data_source"}, cursor="next"
+            )).encode())
+            response.status = 200
+            return response
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(notion, "resolve_public", lambda *_: (socket.AF_INET, ("1.1.1.1", 443)))
+    monkeypatch.setattr(notion, "PinnedHTTPSConnection", Transport)
+    with TestClient(create_app(Settings(data_dir=tmp_path), backend=object()), base_url="http://127.0.0.1") as client:
+        path = "/api/import/notion/search"
+        assert client.post(path, json={}).json()["code"] == "notion_not_configured"
+        token = tmp_path / "notion-token"
+        token.write_text(TOKEN)
+        token.chmod(0o600)
+        for invalid in ({"query": "x" * 201}, {"cursor": []}, {"url": LINK}):
+            assert client.post(path, json=invalid).status_code == 400
+        assert client.post(path, json={}, headers={"origin": "https://foreign.test"}).status_code == 403
+        result = client.post(path, json={"query": " original ", "cursor": "first"})
+        assert result.headers["cache-control"] == "no-store"
+        assert result.json() == {"pages": [{"title": "An original test page",
+            "url": f"https://www.notion.so/{PAGE.hex}", "edited": "2026-11-01"}], "cursor": "next"}
+        assert requests == [{"query": "original", "start_cursor": "first", "page_size": 20,
+                            "filter": {"property": "object", "value": "page"},
+                            "sort": {"timestamp": "last_edited_time", "direction": "descending"}}]
+        assert client.post(path, json={"cursor": "next"}).status_code == 502
+        assert client.post(path, json={}).status_code == 200
+        assert "query" not in requests[-1]
+
+
+def test_shared_text_without_workspace_is_atomic_and_separate_from_page(tmp_path, monkeypatch):
+    monkeypatch.setattr("chaptercast.worker.Worker.start", lambda self: True)
+    monkeypatch.setattr("chaptercast.worker.Worker.stop", lambda self: None)
+    app = create_app(Settings(data_dir=tmp_path), backend=object())
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        status = "/api/import/notion/status"
+        assert client.get(status).json() == {"configured": False}
+        selected = {"text": "A quiet afternoon by the sea.", "title": "The jetty", "voice": "bf_emma"}
+        path = "/api/import/selection"
+        assert client.post(path, json=selected, headers={"Origin": "https://foreign.test"}).status_code == 403
+        for invalid in ({"text": ""}, {"text": 1}, {"url": LINK}, {"title": "bad\ntitle"}, {"voice": "missing"}):
+            assert client.post(path, json=selected | invalid).status_code in (400, 503)
+        assert client.get("/api/library").json()["total"] == 0
+        response = client.post(path, json=selected)
+        assert response.status_code == 202 and selected["text"] not in response.text
+        result = response.json()
+        assert result["job"]["status"] == "queued"
+        assert result["chapter"]["title"] == "The jetty"
+        assert client.post(path, json=selected).json() == result
+        assert client.get("/api/library").json()["total"] == 1
+        token = tmp_path / "notion-token"
+        token.write_text(TOKEN)
+        token.chmod(0o600)
+        assert client.get(status).json() == {"configured": True}
+        token.chmod(0o644)
+        assert client.get(status).json() == {"configured": False}
+        store = app.state.jobs
+        linked = store.enqueue_snapshot(notion.Chapter(selected["text"], selected["title"]), LINK, GenerationSettings())
+        assert linked["chapter"]["id"] != result["chapter"]["id"]
+        assert linked["job"]["id"] == result["job"]["id"]
+        before = list((tmp_path / "uploads").iterdir())
+        store.limits = replace(store.limits, max_active=1)
+        assert client.post(path, json={"text": "A different recording."}).status_code == 429
+        assert list((tmp_path / "uploads").iterdir()) == before

@@ -1278,6 +1278,47 @@ let notionSelection = null;
 let libraryHasChapters;
 let keepFirstUse = false;
 
+// Only the authorised Tailscale owner sees the browser sign-in action.
+{
+  const connect = document.getElementById("notion-connect");
+  const picker = document.getElementById("page-picker");
+  let check = 0;
+  async function updateConnection() {
+    const attempt = ++check;
+    try {
+      const response = await fetch("/api/import/notion/status", {cache: "no-store", redirect: "error"});
+      if (!response.ok) return;
+      const state = await response.json();
+      if (attempt !== check) return;
+      const oauth = state.oauth === true;
+      const waiting = oauth && !state.configured;
+      const moveFocus = waiting && (notionForm.contains(document.activeElement) || picker.contains(document.activeElement));
+      connect.hidden = !oauth;
+      connect.textContent = state.configured ? "Manage Notion connection" : "Connect to Notion";
+      connect.classList.toggle("connected", Boolean(state.configured));
+      document.getElementById("notion-access-hint").hidden = oauth;
+      notionForm.hidden = waiting;
+      picker.hidden = waiting;
+      if (waiting) {
+        picker.open = false;
+        document.getElementById("page-query").value = "";
+        document.getElementById("page-query").dispatchEvent(new Event("input"));
+      }
+      if (moveFocus) connect.focus();
+    } catch {
+      // Preserve the last known state during a network interruption.
+    }
+  }
+  window.addEventListener("pageshow", updateConnection);
+  notionDisclosure.addEventListener("click", () => {
+    if (!notionComposer.hidden) {
+      if (notionForm.hidden) connect.focus();
+      updateConnection();
+    }
+  });
+  window.addEventListener("focus", () => { if (!notionComposer.hidden) updateConnection(); });
+}
+
 function setNotionExpanded(expanded) {
   notionDisclosure.setAttribute("aria-expanded", String(expanded));
   syncNotionDisclosure();
@@ -4759,3 +4800,84 @@ if (window.location?.hash) openImportDestination(window.location.hash);
 window.addEventListener("hashchange", () => openImportDestination(window.location.hash));
 syncWorkspaceLayout();
 refreshLibrary();
+
+// Keep private title queries out of browser history and request URLs.
+{
+  const form = document.getElementById("page-search");
+  const query = document.getElementById("page-query");
+  const find = document.getElementById("page-find");
+  const results = document.getElementById("page-results");
+  const feedback = document.getElementById("page-feedback");
+  const more = document.getElementById("more-pages");
+  let revision = 0, cursor = null;
+  function reset() {
+    revision++;
+    results.replaceChildren();
+    cursor = null;
+    more.hidden = true;
+    feedback.textContent = "";
+    find.textContent = query.value.trim() ? "Search" : "Recent pages";
+  }
+  query.addEventListener("input", reset);
+  async function search(append) {
+    if (!append) reset();
+    const attempt = ++revision;
+    feedback.textContent = "Looking for pages…";
+    more.hidden = true;
+    try {
+      const data = await importRequest("/api/import/notion/search", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({query: query.value.trim(), cursor: cursor || ""}),
+      });
+      if (revision !== attempt) return;
+      for (const page of data.pages) {
+        const row = document.createElement("div");
+        const title = document.createElement("span");
+        const edited = document.createElement("small");
+        const create = document.createElement("button");
+        title.textContent = page.title;
+        edited.textContent = [page.edited, "…" + page.url.slice(-6)].filter(Boolean).join(" · ");
+        title.append(edited);
+        create.type = "button";
+        create.textContent = "Create audio";
+        create.setAttribute("aria-label", "Create audio for " + page.title);
+        create.addEventListener("click", async () => {
+          if (notionPending || notionSubmit.disabled) return;
+          create.textContent = "Requesting…";
+          try {
+            await createNotionAudio(page.url);
+            if (notionSelection?.link === page.url && !notionResult.hidden && !notionStatus.textContent) {
+              document.getElementById("page-picker").open = false;
+              notionTitle.focus();
+            } else if (notionStatus.textContent) feedback.textContent = notionStatus.textContent;
+          } finally { create.textContent = "Create audio"; }
+        });
+        row.append(title, create);
+        results.append(row);
+      }
+      cursor = data.cursor;
+      more.hidden = !cursor;
+      feedback.textContent = results.childElementCount ? "" : "No pages found. Check access or paste a link.";
+    } catch (error) {
+      if (revision !== attempt) return;
+      feedback.textContent = error.message;
+      more.hidden = !cursor;
+    }
+  }
+  form.addEventListener("submit", event => { event.preventDefault(); search(false); });
+  more.addEventListener("click", () => search(true));
+}
+
+// A server may optionally host its own signed APK. Never cache it with the shell.
+document.getElementById("help").addEventListener("toggle", async event => {
+  if (!event.target.open) return;
+  const download = document.getElementById("android-download");
+  try {
+    const response = await fetch(download.querySelector("a").href, {
+      method: "HEAD", cache: "no-store", redirect: "error",
+    });
+    download.hidden = !response.ok;
+  } catch {
+    download.hidden = true;
+  }
+});

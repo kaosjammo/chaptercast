@@ -37,3 +37,11 @@ secrets/
 *.pth
 *.pt
 *.log
+
+# Private Android builds and signing material
+*.apk
+*.aab
+*.jks
+*.p12
+*.keystore
+notion-oauth.json

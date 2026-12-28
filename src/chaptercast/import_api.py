@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from chaptercast import ao3, ffn, notion
+from chaptercast import ao3, ffn, notion, notion_auth
 from chaptercast.database import connect, insert_chapter
 from chaptercast.imports import (
     Chapter, ImportFailure, MAX_TEXT_BYTES, MAX_UPLOAD_BYTES,
@@ -286,10 +286,67 @@ async def narrate_notion(request: Request):
         raise JobFailure("invalid_settings", "Select a supported voice and narration speed.") from exc
 
     def submit_notion():
-        token = notion.read_token(app.settings.data_dir / "notion-token")
+        connection = notion_auth.owner(request) if app.settings.notion_origin else None
+        if not connection:
+            token = notion.read_token(app.settings.data_dir / "notion-token")
         if settings.voice not in app.worker.voice_ids:
             raise JobFailure("backend_unavailable", "Set up the model for this voice in ChapterCast first.", 503)
-        chapter = notion.NotionPage(token, app.jobs.limits.max_characters).chapter(identifier)
-        return app.jobs.enqueue_notion(chapter, f"https://www.notion.so/{identifier.hex}", settings)
+        limit = app.jobs.limits.max_characters
+        chapter = (connection.chapter(identifier, limit) if connection
+                   else notion.NotionPage(token, limit).chapter(identifier))
+        return app.jobs.enqueue_snapshot(chapter, f"https://www.notion.so/{identifier.hex}", settings)
 
     return await run_in_threadpool(submit_notion)
+
+
+@router.post("/notion/search")
+async def find_notion_pages(request: Request):
+    data = await payload(request, 8192)
+    query = field(data, "query", "").strip()
+    cursor = field(data, "cursor", "")
+    cursor_limit = 2048 if request.app.state.settings.notion_origin else 256
+    if len(query) > 200 or len(cursor) > cursor_limit or set(data) - {"query", "cursor"}:
+        raise ImportFailure("invalid_input", "Search by page title using up to 200 characters.")
+    app = request.app.state
+
+    def search():
+        if app.settings.notion_origin:
+            return notion_auth.owner(request).search(query, cursor)
+        token = notion.read_token(app.settings.data_dir / "notion-token")
+        return notion.NotionPage(token, app.jobs.limits.max_characters).search(query, cursor)
+
+    return await run_in_threadpool(search)
+
+
+@router.get("/notion/status")
+def notion_status(request: Request):
+    """Report local configuration only. A search verifies actual access."""
+    if request.app.state.settings.notion_origin:
+        connection = request.app.state.notion
+        allowed = connection.allowed(request)
+        return {"configured": allowed and connection.connected(), "oauth": allowed}
+    try:
+        notion.read_token(request.app.state.settings.data_dir / "notion-token")
+    except ImportFailure:
+        return {"configured": False}
+    return {"configured": True}
+
+
+@router.post("/selection", status_code=202)
+async def narrate_selection(request: Request):
+    """Save and queue user-supplied text in one transaction, without fetching links."""
+    data = await payload(request)
+    if set(data) - {"title", "text", "voice"}:
+        raise ImportFailure("invalid_input", "Send a title, text and voice.")
+    title, _ = options(data)
+    text = field(data, "text")
+    app = request.app.state
+    voice = field(data, "voice", next(iter(app.worker.voice_ids), "bf_emma"))
+    if voice not in app.worker.voice_ids:
+        raise JobFailure("backend_unavailable", "Set up the model for this voice in ChapterCast first.", 503)
+
+    def submit_selection():
+        chapter = text_chapter(text, title=title or "Shared text")
+        return app.jobs.enqueue_snapshot(chapter, None, GenerationSettings(voice=voice))
+
+    return await run_in_threadpool(submit_selection)

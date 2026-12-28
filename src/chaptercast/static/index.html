@@ -60,7 +60,8 @@
           <section aria-labelledby="offline-heading">
             <h2 id="offline-heading">Install and listen offline</h2>
             <p>To listen offline, download the M4A while connected and open it in your device’s audio player.</p>
-            <p>To install ChapterCast, use Safari’s Share menu on iPhone or your browser menu on Android.</p>
+            <p hidden id="android-download"><a download="ChapterCast.apk" href="/static/ChapterCast.apk">Download the native Android app</a> for background listening and playback controls. Keep Tailscale connected while streaming.</p>
+            <p>To install the web app, use Safari’s Share menu on iPhone or your browser menu on Android.</p>
             <p id="shell-status" role="status">Preparing the offline interface…</p>
             <p id="offline-limits">Only the interface is saved offline. Importing, creating audio, refreshing the library, streaming and downloading need the server.</p>
           </section>
@@ -264,18 +265,24 @@
               <span class="notion-disclosure-compact" aria-hidden="true">From Notion</span>
               <svg class="icon notion-chevron" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
             </button>
-            <div class="composer-art" aria-hidden="true">
-              <div class="art-orbit"></div>
-              <div class="art-book">
-                <span class="art-page art-page-left"></span>
-                <span class="art-page art-page-right"></span>
-              </div>
-              <div class="art-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-            </div>
+            <svg class="coast" aria-hidden="true" viewBox="0 0 360 220" preserveAspectRatio="xMidYMid slice">
+              <path fill="#efb27d" d="M0 0h360v220H0z"/>
+              <circle fill="#ffe1a8" cx="238" cy="83" r="45"/>
+              <path fill="#cc805b" d="M0 78 108 106 148 95 239 137 360 86V175H0Z"/>
+              <path fill="#578479" d="M0 96 74 132 152 114 226 148 293 118 360 112V164H0Z"/>
+              <path fill="#84aa97" d="M0 148h360v72H0Z"/>
+              <path stroke="#ffe1a8" stroke-width="2" d="M208 154h45m-29 7h42m-62 7h44m-19 8h31m-50 9h43m-27 11h51m-64 10h30"/>
+              <path fill="#133d38" d="M0 75 14 100 22 68 38 102 50 82 61 117 72 95 85 126 95 113 108 153 147 170 172 196 205 220H0ZM255 220l54-31 26-7 25-21v59Z"/>
+              <path fill="#ffe1a8" d="M103 68h11l10 92-30-10Z"/>
+              <path fill="#133d38" d="M91 51l15-16 17 16h-6v20h-12l-3 83-11-4 7-80V51Z"/>
+              <path fill="#ffe1a8" d="M106 54h8v10h-8Z"/>
+              <path stroke="#133d38" fill="none" stroke-width="2" d="M153 52l5 5 8-7m5-17 5 5 7-8m3 30 5 5 7-8"/>
+            </svg>
           </div>
           <section aria-labelledby="notion-heading" class="notion-composer" hidden id="notion-composer">
             <div class="notion-content">
               <h2 id="notion-heading">Listen to a Notion page</h2>
+              <a hidden id="notion-connect" href="/notion/connect">Connect to Notion</a>
               <form id="notion-form">
                 <div class="notion-form-heading">
                   <label for="notion-url">Notion page link</label>
@@ -293,6 +300,16 @@
                 </div>
               </form>
               <p id="notion-status" class="form-status" role="status"></p>
+              <details id="page-picker">
+                <summary>Find a page in Notion</summary>
+                <form id="page-search" role="search" aria-label="Notion pages">
+                  <input type="search" id="page-query" aria-label="Search Notion titles" placeholder="Page title" autocomplete="off" maxlength="200">
+                  <button type="submit" data-server-action id="page-find">Recent pages</button>
+                </form>
+                <p role="status" id="page-feedback"></p>
+                <div id="page-results"></div>
+                <button type="button" id="more-pages" class="secondary" hidden>More pages</button>
+              </details>
               <p id="notion-access-hint"><span id="notion-access-copy">Share the page with the ChapterCast connection first.</span> <a id="notion-sharing-help" href="https://www.notion.com/help/add-and-manage-connections-with-the-api" target="_blank" rel="noreferrer">How to share the Notion page<span class="visually-hidden"> (opens in a new tab)</span></a></p>
               <button aria-haspopup="dialog" class="secondary narration-setup-action" data-narration-setup hidden id="notion-setup" type="button">Set up narration</button>
               <div class="notion-result" hidden id="notion-result">

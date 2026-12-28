@@ -12,10 +12,22 @@ ChapterCast turns written chapters into spoken audio. The computer running Chapt
 
 ## Add ChapterCast to your phone
 
-You need the **private HTTPS address** of a running ChapterCast computer, and access to its Tailscale network. If you’re setting up your own computer, follow the [installation guide](INSTALL.md). If someone else runs it, ask them for the address and access to their private network. The phone uses the ChapterCast web app through Safari or Chrome.
+You need the **private HTTPS address** of a running ChapterCast computer, and access to its Tailscale network. If you’re setting up your own computer, follow the [installation guide](INSTALL.md). If someone else runs it, ask them for the address and access to their private network. On Android you can use the native app. The web app also works in Safari and Chrome.
+
+### Native Android app
+
+Open **Help → Download the native Android app** on your private server if available and install the signed APK, or follow the [Android build guide](../android/README.md). Open **ChapterCast** with Tailscale connected. If prompted, enter the private HTTPS address. You can change it under **Server settings**.
+
+**Library** has your chapters. **Notion** lets you search for a title, browse **Recent pages** or paste a page link. Tap **Create audio** beside a page to request narration. You can also share a link from Notion to ChapterCast and tap **Create audio**. **Queue** shows progress and offers playback when the recording is ready.
+
+To narrate a passage before connecting your workspace, select text in Notion and share the selection with ChapterCast if the app offers that option. You can also paste the passage under **Notion → Shared text**. Check the text and tap **Create audio**. The server saves the passage and narration in your private library. Sharing just a link requires the Notion connection.
+
+Use the timeline to seek, go back 15 seconds, skip ahead 30 seconds, change speed or set a sleep timer. Minimise the player to browse while listening. You can use Android media controls while the app is in the background. Keep Tailscale connected for streaming. The app remembers your position on this phone.
+
+### Web app
 
 1. Open Tailscale on your phone and check that it is connected to the correct network.
-2. Open the private address in your phone’s browser. Include the port if it appears in the link. You should see **Listen**, **Import** and **Activity**.
+2. Open the private address in your phone’s browser. Include the port if it appears in the link. You should see **Listen**, **Import**, **Activity** and **Transcribe**.
 3. Follow the steps below to add a home screen icon, or keep using ChapterCast in the browser.
 
 ### iPhone or iPad
@@ -25,7 +37,7 @@ You need the **private HTTPS address** of a running ChapterCast computer, and ac
 3. Tap **Add to Home Screen**. If the action is missing from the list, look under **Edit Actions**.
 4. Turn on **Open as Web App** if offered, then tap **Add**. Open ChapterCast from the new icon. [Apple’s Safari instructions](https://support.apple.com/en-az/guide/iphone/iphea86e5236/26/ios/26)
 
-### Android
+### Android browser shortcut
 
 1. Open the ChapterCast address in **Chrome**.
 2. Tap **⋮** and look for **Install app**, **Add to Home screen** or **Install and create shortcut**. The label varies by Chrome version.
@@ -51,6 +63,20 @@ Choose **Import chapter** for pasted text, TXT, PDF or a chapter link. For EPUB,
 Make one recording per chapter. If a source is too long, paste or upload it in smaller sections. A generation accepts up to 100,000 characters after processing and can produce up to one hour of audio.
 
 ## Listen to a Notion page
+
+On a personal server with browser sign-in, open **Notion** on Android or
+**Create from Notion** on the web. Choose **Connect to Notion**, select your
+workspace and approve the request. Return to ChapterCast. Your phone needs
+Tailscale during sign-in and playback. No token needs to be copied.
+
+Notion may offer editing permissions. ChapterCast only reads pages. Other
+people with access to this server can read and play saved chapters. Use
+**Manage Notion connection** to disconnect. Saved recordings stay in the
+library. Large or incomplete pages may need to be split into shorter passages.
+
+Once connected, open **Create from Notion → Find a page in Notion** on the web or **Notion** on Android. Search by title or choose **Recent pages**, then tap **Create audio** beside the page. Only pages available to the connection can be narrated. If a newly shared page is missing from search, try its link directly.
+
+If your server uses an internal Notion connection instead, follow these steps.
 
 1. Ask the person who runs ChapterCast to set up the [read-only Notion connection](DEPLOYMENT.md#connect-notion) and grant it access to the page. If you run ChapterCast yourself, this is a one-time setup for the workspace plus access to the pages you want to read.
 2. In Notion, choose **Share → Copy link** on the page. Use the workspace link that contains the page ID.
